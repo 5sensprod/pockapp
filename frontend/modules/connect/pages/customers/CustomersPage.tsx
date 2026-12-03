@@ -3,21 +3,68 @@
 // Migré sur ConnectModuleShell.
 // Avant : header inline (titre H1, bouton Nouveau), container mx-auto manuel.
 // Après : shell gère header/badge/CTA — la page ne fait qu'afficher la table.
+//
+// Filtres : type, profil (prospect, déposant, état des dépôts) et fiches à
+// compléter. La traduction en filtre PocketBase est dans
+// `features/customers/customer-filters.ts`, et nulle part ailleurs.
 
 import { EmptyState } from '@/components/module-ui'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-// import { navigationActions } from '@/lib/stores/navigationStore'
-import { Search, Tag, Users } from 'lucide-react'
-// import { useEffect } from 'react'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '@/components/ui/select'
+import { Search, Users, X } from 'lucide-react'
 import { ConnectModuleShell } from '../../ConnectModuleShell'
 import { CustomerTable } from '../../features/customers/CustomerTable'
+import {
+	type FiltreCoordonnees,
+	type FiltreProfil,
+	type FiltreType,
+	OPTIONS_COORDONNEES,
+	OPTIONS_PROFIL,
+	OPTIONS_TYPE,
+} from '../../features/customers/customer-filters'
 import { useConnectModule } from '../../useConnectModule'
+
+function FiltreSelect<T extends string>({
+	value,
+	options,
+	onChange,
+	label,
+}: {
+	value: T
+	options: { value: T; label: string }[]
+	onChange: (value: T) => void
+	label: string
+}) {
+	const actif = value !== options[0]?.value
+	return (
+		<Select value={value} onValueChange={(v) => onChange(v as T)}>
+			<SelectTrigger
+				aria-label={label}
+				className={`h-8 w-auto min-w-[11rem] text-sm ${actif ? 'border-primary text-primary' : ''}`}
+			>
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent>
+				{options.map((o) => (
+					<SelectItem key={o.value} value={o.value}>
+						{o.label}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	)
+}
+
 export function CustomersPage() {
 	const connect = useConnectModule()
-	// useEffect(() => {
-	// 	navigationActions.clear()
-	// }, [])
+	const filtresActifs = connect.nombreFiltresActifs > 0
 
 	return (
 		<ConnectModuleShell
@@ -35,20 +82,48 @@ export function CustomersPage() {
 							className='pl-10 h-8 text-sm'
 						/>
 					</div>
-					<Button
-						type='button'
-						size='sm'
-						variant={connect.onlyDepositors ? 'default' : 'outline'}
-						aria-pressed={connect.onlyDepositors}
-						onClick={() => connect.setOnlyDepositors(!connect.onlyDepositors)}
-					>
-						<Tag className='mr-2 h-4 w-4' />
-						Déposants
-					</Button>
 				</div>
 			}
 		>
-			<div className='flex flex-col gap-6'>
+			<div className='flex flex-col gap-4'>
+				<div className='flex flex-wrap items-center gap-2'>
+					<FiltreSelect<FiltreType>
+						label='Type de client'
+						value={connect.filtres.type}
+						options={OPTIONS_TYPE}
+						onChange={(type) => connect.setFiltres({ type })}
+					/>
+					<FiltreSelect<FiltreProfil>
+						label='Profil'
+						value={connect.filtres.profil}
+						options={OPTIONS_PROFIL}
+						onChange={(profil) => connect.setFiltres({ profil })}
+					/>
+					<FiltreSelect<FiltreCoordonnees>
+						label='Fiches à compléter'
+						value={connect.filtres.coordonnees}
+						options={OPTIONS_COORDONNEES}
+						onChange={(coordonnees) => connect.setFiltres({ coordonnees })}
+					/>
+					{filtresActifs && (
+						<Button
+							type='button'
+							size='sm'
+							variant='ghost'
+							className='h-8'
+							onClick={connect.reinitialiserFiltres}
+						>
+							<X className='mr-1 h-4 w-4' />
+							Réinitialiser
+						</Button>
+					)}
+					{!connect.isLoading && (filtresActifs || connect.searchTerm) && (
+						<span className='ml-auto text-sm text-muted-foreground'>
+							{connect.totalItems} client{connect.totalItems > 1 ? 's' : ''}
+						</span>
+					)}
+				</div>
+
 				{connect.isLoading ? (
 					<div className='flex items-center justify-center py-16'>
 						<div className='h-5 w-5 rounded-full border-2 border-primary border-t-transparent animate-spin' />
@@ -57,18 +132,14 @@ export function CustomersPage() {
 					<EmptyState
 						icon={Users}
 						title={
-							connect.onlyDepositors
-								? 'Aucun déposant'
-								: connect.searchTerm
-									? 'Aucun résultat'
-									: 'Aucun client pour le moment'
+							filtresActifs || connect.searchTerm
+								? 'Aucun résultat'
+								: 'Aucun client pour le moment'
 						}
 						description={
-							connect.onlyDepositors
-								? 'Aucun client portant le tag déposant ne correspond aux filtres.'
-								: connect.searchTerm
-									? `Aucun client ne correspond à "${connect.searchTerm}".`
-									: 'Commencez par ajouter votre premier client.'
+							filtresActifs || connect.searchTerm
+								? 'Aucun client ne correspond à la recherche et aux filtres choisis.'
+								: 'Commencez par ajouter votre premier client.'
 						}
 						fullPage
 					/>
