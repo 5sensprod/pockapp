@@ -381,3 +381,14 @@
     font-size: 16px;
   }
 }
+
+/* Toasts cliquables même sous une modale (3 décembre 2026).
+   Une modale Radix pose `pointer-events: none` sur <body> tant qu'elle est
+   ouverte, et sonner ne rétablit rien sur ses toasts : « Synchroniser » ou
+   « Plus tard » restaient visibles mais inatteignables pendant l'encaissement
+   d'une facture. Les toasts masqués gardent leur `pointer-events: none`.
+   Pendant de `estDansUnToast` (components/ui/dialog.tsx), qui empêche ce clic
+   de fermer la modale. */
+[data-sonner-toaster] [data-sonner-toast]:not([data-visible="false"]) {
+  pointer-events: auto;
+}
