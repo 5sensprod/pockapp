@@ -10,6 +10,7 @@ import { poles } from '@/modules/_registry'
 import { useAuth } from '@/modules/auth/AuthProvider'
 import { homeDashboardManifest } from '@/modules/home'
 import { ConnectedClients } from '@/modules/home/components/ConnectedClients'
+import { ModuleRecents } from '@/modules/home/components/ModuleRecents'
 import { GetNetworkInfo } from '@/wailsjs/go/main/App'
 import { useQuery } from '@tanstack/react-query'
 import { Link, createFileRoute } from '@tanstack/react-router'
@@ -190,6 +191,7 @@ function ModuleCard({ module }: { module: any }) {
 					</div>
 				</div>
 				<p className='text-sm text-muted-foreground'>{module.description}</p>
+				<ModuleRecents moduleId={module.id} />
 			</div>
 
 			<div className='mt-4'>
