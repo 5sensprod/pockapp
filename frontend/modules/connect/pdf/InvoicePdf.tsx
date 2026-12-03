@@ -22,21 +22,26 @@ import {
 	round2,
 	type PaymentMethodLabelSource,
 } from '../utils/formatters'
+import { MARGES_PAGE_PAGINEE, PaginationPdf } from './pagination-pdf'
 
 const styles = StyleSheet.create({
+	// Mise en page resserrée le 3 décembre 2026 : une facture complète (banque,
+	// règlement, mentions, garanties) passait sur deux pages dès 4 lignes.
+	// Gardien : pagination.test.tsx.
 	page: {
-		padding: 36,
+		paddingHorizontal: 36,
+		...MARGES_PAGE_PAGINEE,
 		fontSize: 11,
 		fontFamily: 'Helvetica',
-		lineHeight: 1.4,
+		lineHeight: 1.3,
 	},
 
 	header: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		alignItems: 'flex-start',
-		marginBottom: 12,
-		paddingBottom: 10,
+		marginBottom: 8,
+		paddingBottom: 6,
 		borderBottomWidth: 1,
 		borderBottomColor: '#ddd',
 		borderBottomStyle: 'solid',
@@ -45,9 +50,8 @@ const styles = StyleSheet.create({
 		maxWidth: '60%',
 	},
 	logo: {
-		width: 80,
-		height: 80,
-		marginBottom: 8,
+		width: 64,
+		height: 64,
 		objectFit: 'contain',
 	},
 	companyName: {
@@ -74,8 +78,8 @@ const styles = StyleSheet.create({
 	sectionTitle: {
 		fontSize: 12,
 		fontWeight: 'bold',
-		marginBottom: 6,
-		marginTop: 18,
+		marginBottom: 4,
+		marginTop: 6,
 	},
 	sectionBox: {
 		borderWidth: 0.5,
@@ -88,7 +92,7 @@ const styles = StyleSheet.create({
 	headerParties: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',
-		marginBottom: 14,
+		marginBottom: 6,
 	},
 	headerPartyLeft: {
 		flex: 1,
@@ -122,8 +126,7 @@ const styles = StyleSheet.create({
 		borderBottomWidth: 1,
 		borderBottomColor: '#ccc',
 		borderBottomStyle: 'solid',
-		paddingVertical: 4,
-		marginTop: 10,
+		paddingVertical: 3,
 		backgroundColor: '#f3f3f3',
 	},
 	tableHeaderText: {
@@ -132,7 +135,7 @@ const styles = StyleSheet.create({
 	},
 	tableRow: {
 		flexDirection: 'row',
-		paddingVertical: 4,
+		paddingVertical: 3,
 		borderBottomWidth: 0.5,
 		borderBottomColor: '#eee',
 		borderBottomStyle: 'solid',
@@ -170,8 +173,19 @@ const styles = StyleSheet.create({
 		textAlign: 'right',
 	},
 
+	// Règlement et banque à GAUCHE des totaux : cette zone restait vide, et
+	// ces blocs s'empilaient sous les totaux.
+	recap: {
+		flexDirection: 'row',
+		alignItems: 'flex-start',
+		marginTop: 10,
+		gap: 12,
+	},
+	recapGauche: {
+		flex: 1,
+		gap: 6,
+	},
 	totalsBlock: {
-		marginTop: 14,
 		marginLeft: 'auto',
 		width: 230,
 		padding: 8,
@@ -223,43 +237,42 @@ const styles = StyleSheet.create({
 	},
 
 	notes: {
-		marginTop: 18,
+		marginTop: 10,
 		fontSize: 10,
 		color: '#555',
 	},
 	footerLegal: {
-		marginTop: 20,
-		fontSize: 9,
+		marginTop: 10,
+		fontSize: 8,
 		color: '#444',
 		borderTopWidth: 0.5,
 		borderTopColor: '#ddd',
 		borderTopStyle: 'solid',
-		paddingTop: 8,
+		paddingTop: 5,
 	},
 	warranties: {
-		marginTop: 10,
+		marginTop: 5,
 		fontSize: 8,
 		color: '#888',
 		textAlign: 'center',
-		paddingTop: 6,
+		paddingTop: 4,
 		borderTopWidth: 0.5,
 		borderTopColor: '#eee',
 		borderTopStyle: 'solid',
 	},
 
 	bankBlock: {
-		marginTop: 16,
-		fontSize: 10,
-		padding: 8,
+		fontSize: 9,
+		padding: 6,
 		borderWidth: 0.5,
 		borderColor: '#ddd',
 		borderStyle: 'solid',
 		borderRadius: 4,
 	},
 	bankTitle: {
-		fontSize: 11,
+		fontSize: 10,
 		fontWeight: 'bold',
-		marginBottom: 4,
+		marginBottom: 2,
 	},
 })
 
@@ -500,6 +513,122 @@ export function InvoicePdfDocument({
 						? 'Facture de solde n°'
 						: 'Facture n°'
 
+	// Une ligne du tableau : insécable, jamais coupée entre deux pages.
+	const ligne = (item: InvoiceResponse['items'][number], idx: number) => {
+		const key = `${idx}-${item.name}-${item.quantity}-${item.total_ttc}`
+		const rowStyle =
+			idx % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : [styles.tableRow]
+
+		const lineDiscount = (item as any).line_discount_value || 0
+		const lineDiscountMode = (item as any).line_discount_mode || 'percent'
+		const discountText =
+			lineDiscount > 0
+				? `${lineDiscount.toFixed(2)}${lineDiscountMode === 'percent' ? '%' : '€'}`
+				: '-'
+
+		// P.U. TTC net, et prix d'origine barré si la ligne est remisée
+		const coef = 1 + Number(item.tva_rate ?? 20) / 100
+		const unitTtcNet = round2(Number(item.unit_price_ht ?? 0) * coef)
+		const unitTtcBefore = getUnitPriceTtcBeforeDiscount(item)
+
+		return (
+			<View style={rowStyle} key={key} wrap={false}>
+				<Text style={styles.colDescription}>{item.name}</Text>
+				<Text style={styles.colQty}>{item.quantity}</Text>
+				{lineDiscount > 0 ? (
+					<View style={styles.colUnit}>
+						<Text style={styles.colUnitBefore}>{unitTtcBefore.toFixed(2)}</Text>
+						<Text>{unitTtcNet.toFixed(2)}</Text>
+					</View>
+				) : (
+					<Text style={styles.colUnit}>{unitTtcNet.toFixed(2)}</Text>
+				)}
+				<Text style={styles.colDiscount}>{discountText}</Text>
+				<Text style={styles.colTva}>{item.tva_rate}%</Text>
+				<Text style={styles.colTotal}>{item.total_ttc.toFixed(2)}</Text>
+			</View>
+		)
+	}
+
+	// Mode de règlement, à gauche des totaux.
+	const paiement = (() => {
+		if (!invoice.is_paid || !invoice.payment_method) return null
+		const formatMethod = (method: string, label?: string) =>
+			resolvePaymentMethodLabel(method, label, paymentMethods)
+		const paidAtLabel = invoice.paid_at
+			? new Date(invoice.paid_at).toLocaleDateString('fr-FR', {
+					day: '2-digit',
+					month: '2-digit',
+					year: 'numeric',
+				})
+			: null
+		const splitPayments: {
+			method: string
+			method_label?: string
+			amount: number
+		}[] = (invoice as any).split_payments ?? []
+		const isSplit =
+			(invoice.payment_method as string) === 'multi' && splitPayments.length > 0
+
+		return (
+			<View
+				style={{
+					padding: 6,
+					borderWidth: 0.5,
+					borderColor: '#ddd',
+					borderStyle: 'solid',
+					borderRadius: 4,
+					gap: 2,
+				}}
+			>
+				<Text style={{ fontSize: 9 }}>
+					<Text style={{ fontWeight: 'bold' }}>Mode de règlement : </Text>
+					{!isSplit &&
+						formatMethod(
+							invoice.payment_method,
+							(invoice as any).payment_method_label,
+						)}
+					{paidAtLabel && (
+						<Text style={{ color: '#666' }}> — le {paidAtLabel}</Text>
+					)}
+				</Text>
+
+				{isSplit &&
+					splitPayments.map((sp, idx) => (
+						<View
+							key={`${sp.method}-${sp.method_label ?? ''}-${idx}`}
+							style={{
+								flexDirection: 'row',
+								justifyContent: 'space-between',
+								paddingLeft: 8,
+							}}
+						>
+							<Text style={{ fontSize: 9, color: '#444' }}>
+								{formatMethod(sp.method, sp.method_label)}
+							</Text>
+							<Text style={{ fontSize: 9, fontWeight: 'bold' }}>
+								{sp.amount.toFixed(2)} €
+							</Text>
+						</View>
+					))}
+			</View>
+		)
+	})()
+
+	// Coordonnées bancaires, à gauche des totaux.
+	const banque =
+		company?.iban || company?.bic || company?.bank_name ? (
+			<View style={styles.bankBlock}>
+				<Text style={styles.bankTitle}>Coordonnées bancaires</Text>
+				{company?.bank_name && <Text>Banque : {company.bank_name}</Text>}
+				{company?.account_holder && (
+					<Text>Titulaire : {company.account_holder}</Text>
+				)}
+				{company?.iban && <Text>IBAN : {company.iban}</Text>}
+				{company?.bic && <Text>BIC : {company.bic}</Text>}
+			</View>
+		) : null
+
 	return (
 		<Document>
 			<Page size='A4' style={styles.page}>
@@ -598,467 +727,376 @@ export function InvoicePdfDocument({
 						</Text>
 					</View>
 
-					{invoice.items.map((item, idx) => {
-						const key = `${item.name}-${item.quantity}-${item.unit_price_ht}-${item.tva_rate}-${item.total_ttc}`
-						const isAlt = idx % 2 === 1
-						const rowStyle = isAlt
-							? [styles.tableRow, styles.tableRowAlt]
-							: [styles.tableRow]
+					{invoice.items.slice(0, -1).map(ligne)}
+				</View>
 
-						const lineDiscount = (item as any).line_discount_value || 0
-						const lineDiscountMode =
-							(item as any).line_discount_mode || 'percent'
-						const discountText =
-							lineDiscount > 0
-								? `${lineDiscount.toFixed(2)}${lineDiscountMode === 'percent' ? '%' : '€'}`
-								: '-'
+				{/* Tout ce qui suit le tableau est UN bloc insécable, avec la
+				    dernière ligne : jamais une page 2 qui ne porterait que les
+				    totaux, ou que les mentions légales (vu le 3 décembre 2026). */}
+				<View wrap={false}>
+					{invoice.items.length > 0 &&
+						ligne(
+							invoice.items[invoice.items.length - 1],
+							invoice.items.length - 1,
+						)}
+					<View style={styles.recap}>
+						<View style={styles.recapGauche}>
+							{paiement}
+							{banque}
+						</View>
+						<View style={styles.totalsBlock}>
+							{hasDiscounts && (
+								<View style={styles.totalsRow}>
+									<Text style={styles.totalsLabel}>Sous-total</Text>
+									<Text style={styles.totalsValue}>
+										{formatCurrency(subTotalBeforeDiscounts)}
+									</Text>
+								</View>
+							)}
 
-						// P.U. TTC net, et prix d'origine barré si la ligne est remisée
-						const coef = 1 + Number(item.tva_rate ?? 20) / 100
-						const unitTtcNet = round2(Number(item.unit_price_ht ?? 0) * coef)
-						const unitTtcBefore = getUnitPriceTtcBeforeDiscount(item)
+							{lineDiscountsTotalTtc > 0 && (
+								<View style={styles.totalsRow}>
+									<Text style={styles.totalsDiscount}>Remises lignes</Text>
+									<Text style={styles.totalsDiscount}>
+										-{formatCurrency(lineDiscountsTotalTtc)}
+									</Text>
+								</View>
+							)}
 
-						return (
-							<View style={rowStyle} key={key}>
-								<Text style={styles.colDescription}>{item.name}</Text>
-								<Text style={styles.colQty}>{item.quantity}</Text>
-								{lineDiscount > 0 ? (
-									<View style={styles.colUnit}>
-										<Text style={styles.colUnitBefore}>
-											{unitTtcBefore.toFixed(2)}
+							{cartDiscountTtc > 0 && (
+								<View style={styles.totalsRow}>
+									<Text style={styles.totalsDiscount}>
+										Remise globale
+										{cartDiscountMode === 'percent' &&
+											cartDiscountValue > 0 &&
+											` (${cartDiscountValue}%)`}
+									</Text>
+									<Text style={styles.totalsDiscount}>
+										-{formatCurrency(cartDiscountTtc)}
+									</Text>
+								</View>
+							)}
+
+							<View style={styles.totalsRow}>
+								<Text style={styles.totalsLabel}>Total HT</Text>
+								<Text style={styles.totalsValue}>
+									{formatCurrency(invoice.total_ht)}
+								</Text>
+							</View>
+
+							{/* ✅ VENTILATION TVA MULTI-TAUX */}
+							<View style={styles.totalsTvaSection}>
+								{vatBreakdown.length > 1 ? (
+									<>
+										<View style={styles.totalsRow}>
+											<Text style={styles.totalsLabel}>Total TVA</Text>
+											<Text style={styles.totalsValue}>
+												{formatCurrency(invoice.total_tva)}
+											</Text>
+										</View>
+										{vatBreakdown.map((vb) => (
+											<View key={vb.rate} style={styles.totalsRow}>
+												<Text style={styles.totalsTvaBreakdown}>
+													dont TVA {vb.rate}% sur {vb.base_ht.toFixed(2)} € HT
+												</Text>
+												<Text style={styles.totalsTvaBreakdown}>
+													{vb.vat.toFixed(2)} €
+												</Text>
+											</View>
+										))}
+									</>
+								) : vatBreakdown.length === 1 ? (
+									<View style={styles.totalsRow}>
+										<Text style={styles.totalsLabel}>
+											TVA {vatBreakdown[0].rate}% sur{' '}
+											{vatBreakdown[0].base_ht.toFixed(2)} € HT
 										</Text>
-										<Text>{unitTtcNet.toFixed(2)}</Text>
+										<Text style={styles.totalsValue}>
+											{formatCurrency(vatBreakdown[0].vat)}
+										</Text>
 									</View>
 								) : (
-									<Text style={styles.colUnit}>{unitTtcNet.toFixed(2)}</Text>
-								)}
-								<Text style={styles.colDiscount}>{discountText}</Text>
-								<Text style={styles.colTva}>{item.tva_rate}%</Text>
-								<Text style={styles.colTotal}>{item.total_ttc.toFixed(2)}</Text>
-							</View>
-						)
-					})}
-				</View>
-
-				<View style={styles.totalsBlock}>
-					{hasDiscounts && (
-						<View style={styles.totalsRow}>
-							<Text style={styles.totalsLabel}>Sous-total</Text>
-							<Text style={styles.totalsValue}>
-								{formatCurrency(subTotalBeforeDiscounts)}
-							</Text>
-						</View>
-					)}
-
-					{lineDiscountsTotalTtc > 0 && (
-						<View style={styles.totalsRow}>
-							<Text style={styles.totalsDiscount}>Remises lignes</Text>
-							<Text style={styles.totalsDiscount}>
-								-{formatCurrency(lineDiscountsTotalTtc)}
-							</Text>
-						</View>
-					)}
-
-					{cartDiscountTtc > 0 && (
-						<View style={styles.totalsRow}>
-							<Text style={styles.totalsDiscount}>
-								Remise globale
-								{cartDiscountMode === 'percent' &&
-									cartDiscountValue > 0 &&
-									` (${cartDiscountValue}%)`}
-							</Text>
-							<Text style={styles.totalsDiscount}>
-								-{formatCurrency(cartDiscountTtc)}
-							</Text>
-						</View>
-					)}
-
-					<View style={styles.totalsRow}>
-						<Text style={styles.totalsLabel}>Total HT</Text>
-						<Text style={styles.totalsValue}>
-							{formatCurrency(invoice.total_ht)}
-						</Text>
-					</View>
-
-					{/* ✅ VENTILATION TVA MULTI-TAUX */}
-					<View style={styles.totalsTvaSection}>
-						{vatBreakdown.length > 1 ? (
-							<>
-								<View style={styles.totalsRow}>
-									<Text style={styles.totalsLabel}>Total TVA</Text>
-									<Text style={styles.totalsValue}>
-										{formatCurrency(invoice.total_tva)}
-									</Text>
-								</View>
-								{vatBreakdown.map((vb) => (
-									<View key={vb.rate} style={styles.totalsRow}>
-										<Text style={styles.totalsTvaBreakdown}>
-											dont TVA {vb.rate}% sur {vb.base_ht.toFixed(2)} € HT
-										</Text>
-										<Text style={styles.totalsTvaBreakdown}>
-											{vb.vat.toFixed(2)} €
+									<View style={styles.totalsRow}>
+										<Text style={styles.totalsLabel}>TVA</Text>
+										<Text style={styles.totalsValue}>
+											{formatCurrency(invoice.total_tva)}
 										</Text>
 									</View>
-								))}
-							</>
-						) : vatBreakdown.length === 1 ? (
-							<View style={styles.totalsRow}>
-								<Text style={styles.totalsLabel}>
-									TVA {vatBreakdown[0].rate}% sur{' '}
-									{vatBreakdown[0].base_ht.toFixed(2)} € HT
-								</Text>
-								<Text style={styles.totalsValue}>
-									{formatCurrency(vatBreakdown[0].vat)}
+								)}
+							</View>
+
+							<View style={[styles.totalsRow, styles.totalsGrand]}>
+								<Text style={styles.totalsGrandText}>Total TTC</Text>
+								<Text style={styles.totalsGrandText}>
+									{formatCurrency(invoice.total_ttc)}
 								</Text>
 							</View>
-						) : (
-							<View style={styles.totalsRow}>
-								<Text style={styles.totalsLabel}>TVA</Text>
-								<Text style={styles.totalsValue}>
-									{formatCurrency(invoice.total_tva)}
-								</Text>
-							</View>
-						)}
+						</View>
 					</View>
 
-					<View style={[styles.totalsRow, styles.totalsGrand]}>
-						<Text style={styles.totalsGrandText}>Total TTC</Text>
-						<Text style={styles.totalsGrandText}>
-							{formatCurrency(invoice.total_ttc)}
-						</Text>
-					</View>
-				</View>
-
-				{/* 🆕 RÉCAP ACOMPTES */}
-				{depositPdfData && (
-					<View
-						style={{
-							marginTop: 14,
-							padding: 10,
-							borderWidth: 0.5,
-							borderColor: '#93c5fd',
-							borderStyle: 'solid',
-							borderRadius: 4,
-							backgroundColor: '#eff6ff',
-						}}
-					>
-						{/* ── Facture d'acompte : référence à la facture parente ── */}
-						{depositPdfData.type === 'deposit' && (
-							<>
-								<Text
-									style={{ fontSize: 11, fontWeight: 'bold', marginBottom: 6 }}
-								>
-									Référence facture principale
-								</Text>
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginBottom: 3,
-									}}
-								>
-									<Text style={{ fontSize: 10, color: '#444' }}>
-										Facture n° {depositPdfData.parentInvoice.number}
-									</Text>
-									<Text style={{ fontSize: 10, color: '#444' }}>
-										Total :{' '}
-										{formatCurrency(depositPdfData.parentInvoice.total_ttc)}
-									</Text>
-								</View>
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginBottom: 3,
-									}}
-								>
-									<Text style={{ fontSize: 10, color: '#444' }}>
-										Acompte{' '}
-										{invoice.deposit_percentage
-											? `(${invoice.deposit_percentage}%)`
-											: ''}
-									</Text>
+					{/* 🆕 RÉCAP ACOMPTES */}
+					{depositPdfData && (
+						<View
+							wrap={false}
+							style={{
+								marginTop: 10,
+								padding: 10,
+								borderWidth: 0.5,
+								borderColor: '#93c5fd',
+								borderStyle: 'solid',
+								borderRadius: 4,
+								backgroundColor: '#eff6ff',
+							}}
+						>
+							{/* ── Facture d'acompte : référence à la facture parente ── */}
+							{depositPdfData.type === 'deposit' && (
+								<>
 									<Text
 										style={{
-											fontSize: 10,
+											fontSize: 11,
 											fontWeight: 'bold',
-											color: '#1d4ed8',
+											marginBottom: 6,
 										}}
 									>
-										{formatCurrency(invoice.total_ttc)}
+										Référence facture principale
 									</Text>
-								</View>
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginTop: 4,
-										paddingTop: 4,
-										borderTopWidth: 0.5,
-										borderTopColor: '#93c5fd',
-										borderTopStyle: 'solid',
-									}}
-								>
-									<Text style={{ fontSize: 10, color: '#444' }}>
-										Solde restant après cet acompte
-									</Text>
-									<Text style={{ fontSize: 10, fontWeight: 'bold' }}>
-										{formatCurrency(
-											(depositPdfData.parentInvoice.balance_due ?? 0) > 0
-												? (depositPdfData.parentInvoice.balance_due ?? 0)
-												: depositPdfData.parentInvoice.total_ttc -
-														invoice.total_ttc,
-										)}
-									</Text>
-								</View>
-							</>
-						)}
-
-						{/* ── Facture de solde : récap complet ── */}
-						{depositPdfData.type === 'balance' && (
-							<>
-								<Text
-									style={{ fontSize: 11, fontWeight: 'bold', marginBottom: 6 }}
-								>
-									Récapitulatif des acomptes
-								</Text>
-								{/* Facture d'origine */}
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginBottom: 4,
-									}}
-								>
-									<Text style={{ fontSize: 10, color: '#444' }}>
-										Facture principale n° {depositPdfData.parentInvoice.number}
-									</Text>
-									<Text style={{ fontSize: 10 }}>
-										{formatCurrency(depositPdfData.parentInvoice.total_ttc)}
-									</Text>
-								</View>
-								{/* Liste des acomptes */}
-								{depositPdfData.deposits.map((dep) => (
 									<View
-										key={dep.id}
 										style={{
 											flexDirection: 'row',
 											justifyContent: 'space-between',
-											marginBottom: 2,
+											marginBottom: 3,
 										}}
 									>
-										<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
-											Acompte {dep.number} du {formatDate(dep.date)}
-											{dep.deposit_percentage
-												? ` (${dep.deposit_percentage}%)`
-												: ''}
+										<Text style={{ fontSize: 10, color: '#444' }}>
+											Facture n° {depositPdfData.parentInvoice.number}
 										</Text>
-										<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
-											-{formatCurrency(dep.total_ttc)}
+										<Text style={{ fontSize: 10, color: '#444' }}>
+											Total :{' '}
+											{formatCurrency(depositPdfData.parentInvoice.total_ttc)}
 										</Text>
 									</View>
-								))}
-								{/* Total acomptes */}
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginTop: 4,
-										paddingTop: 4,
-										borderTopWidth: 0.5,
-										borderTopColor: '#93c5fd',
-										borderTopStyle: 'solid',
-									}}
-								>
-									<Text style={{ fontSize: 10, color: '#444' }}>
-										Total acomptes versés
-									</Text>
-									<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
-										-
-										{formatCurrency(
-											depositPdfData.parentInvoice.deposits_total_ttc ?? 0,
-										)}
-									</Text>
-								</View>
-								{/* Solde = total TTC de la facture de solde */}
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginTop: 3,
-									}}
-								>
-									<Text style={{ fontSize: 11, fontWeight: 'bold' }}>
-										Solde à régler
-									</Text>
-									<Text style={{ fontSize: 11, fontWeight: 'bold' }}>
-										{formatCurrency(invoice.total_ttc)}
-									</Text>
-								</View>
-							</>
-						)}
-
-						{/* ── Facture parente : récap des acomptes reçus ── */}
-						{depositPdfData.type === 'parent' && (
-							<>
-								<Text
-									style={{ fontSize: 11, fontWeight: 'bold', marginBottom: 6 }}
-								>
-									Acomptes versés
-								</Text>
-								{depositPdfData.deposits.map((dep) => (
 									<View
-										key={dep.id}
 										style={{
 											flexDirection: 'row',
 											justifyContent: 'space-between',
-											marginBottom: 2,
+											marginBottom: 3,
 										}}
 									>
-										<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
-											{dep.number} du {formatDate(dep.date)}
-											{dep.deposit_percentage
-												? ` (${dep.deposit_percentage}%)`
+										<Text style={{ fontSize: 10, color: '#444' }}>
+											Acompte{' '}
+											{invoice.deposit_percentage
+												? `(${invoice.deposit_percentage}%)`
 												: ''}
-											{dep.is_paid ? ' ✓' : ' (en attente)'}
 										</Text>
-										<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
-											{formatCurrency(dep.total_ttc)}
+										<Text
+											style={{
+												fontSize: 10,
+												fontWeight: 'bold',
+												color: '#1d4ed8',
+											}}
+										>
+											{formatCurrency(invoice.total_ttc)}
 										</Text>
 									</View>
-								))}
-								<View
-									style={{
-										flexDirection: 'row',
-										justifyContent: 'space-between',
-										marginTop: 4,
-										paddingTop: 4,
-										borderTopWidth: 0.5,
-										borderTopColor: '#93c5fd',
-										borderTopStyle: 'solid',
-									}}
-								>
-									<Text style={{ fontSize: 10 }}>Solde restant</Text>
-									<Text style={{ fontSize: 10, fontWeight: 'bold' }}>
-										{formatCurrency(invoice.balance_due ?? invoice.total_ttc)}
-									</Text>
-								</View>
-							</>
-						)}
-					</View>
-				)}
-
-				{invoice.is_paid &&
-					invoice.payment_method &&
-					(() => {
-						const formatMethod = (method: string, label?: string) => {
-							return resolvePaymentMethodLabel(method, label, paymentMethods)
-						}
-						const paidAtLabel = invoice.paid_at
-							? new Date(invoice.paid_at).toLocaleDateString('fr-FR', {
-									day: '2-digit',
-									month: '2-digit',
-									year: 'numeric',
-								})
-							: null
-						const splitPayments: {
-							method: string
-							method_label?: string
-							amount: number
-						}[] = (invoice as any).split_payments ?? []
-						const paymentMethodRaw = invoice.payment_method as string
-						const isSplit =
-							paymentMethodRaw === 'multi' && splitPayments.length > 0
-
-						return (
-							<View
-								style={{
-									marginTop: 12,
-									padding: 8,
-									borderWidth: 0.5,
-									borderColor: '#ddd',
-									borderStyle: 'solid',
-									borderRadius: 4,
-									gap: 4,
-								}}
-							>
-								<View
-									style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-								>
-									<Text style={{ fontSize: 10, fontWeight: 'bold' }}>
-										Mode de règlement :
-									</Text>
-									{!isSplit && (
-										<Text style={{ fontSize: 10 }}>
-											{formatMethod(
-												invoice.payment_method,
-												(invoice as any).payment_method_label,
+									<View
+										style={{
+											flexDirection: 'row',
+											justifyContent: 'space-between',
+											marginTop: 4,
+											paddingTop: 4,
+											borderTopWidth: 0.5,
+											borderTopColor: '#93c5fd',
+											borderTopStyle: 'solid',
+										}}
+									>
+										<Text style={{ fontSize: 10, color: '#444' }}>
+											Solde restant après cet acompte
+										</Text>
+										<Text style={{ fontSize: 10, fontWeight: 'bold' }}>
+											{formatCurrency(
+												(depositPdfData.parentInvoice.balance_due ?? 0) > 0
+													? (depositPdfData.parentInvoice.balance_due ?? 0)
+													: depositPdfData.parentInvoice.total_ttc -
+															invoice.total_ttc,
 											)}
 										</Text>
-									)}
-									{paidAtLabel && (
-										<Text style={{ fontSize: 10, color: '#666' }}>
-											— le {paidAtLabel}
-										</Text>
-									)}
-								</View>
+									</View>
+								</>
+							)}
 
-								{isSplit &&
-									splitPayments.map((sp, idx) => (
+							{/* ── Facture de solde : récap complet ── */}
+							{depositPdfData.type === 'balance' && (
+								<>
+									<Text
+										style={{
+											fontSize: 11,
+											fontWeight: 'bold',
+											marginBottom: 6,
+										}}
+									>
+										Récapitulatif des acomptes
+									</Text>
+									{/* Facture d'origine */}
+									<View
+										style={{
+											flexDirection: 'row',
+											justifyContent: 'space-between',
+											marginBottom: 4,
+										}}
+									>
+										<Text style={{ fontSize: 10, color: '#444' }}>
+											Facture principale n°{' '}
+											{depositPdfData.parentInvoice.number}
+										</Text>
+										<Text style={{ fontSize: 10 }}>
+											{formatCurrency(depositPdfData.parentInvoice.total_ttc)}
+										</Text>
+									</View>
+									{/* Liste des acomptes */}
+									{depositPdfData.deposits.map((dep) => (
 										<View
-											key={`${sp.method}-${sp.method_label ?? ''}-${idx}`}
+											key={dep.id}
 											style={{
 												flexDirection: 'row',
 												justifyContent: 'space-between',
-												paddingLeft: 8,
-												paddingTop: idx === 0 ? 2 : 0,
+												marginBottom: 2,
 											}}
 										>
-											<Text style={{ fontSize: 10, color: '#444' }}>
-												{formatMethod(sp.method, sp.method_label)}
+											<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
+												Acompte {dep.number} du {formatDate(dep.date)}
+												{dep.deposit_percentage
+													? ` (${dep.deposit_percentage}%)`
+													: ''}
 											</Text>
-											<Text style={{ fontSize: 10, fontWeight: 'bold' }}>
-												{sp.amount.toFixed(2)} €
+											<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
+												-{formatCurrency(dep.total_ttc)}
 											</Text>
 										</View>
 									))}
-							</View>
-						)
-					})()}
+									{/* Total acomptes */}
+									<View
+										style={{
+											flexDirection: 'row',
+											justifyContent: 'space-between',
+											marginTop: 4,
+											paddingTop: 4,
+											borderTopWidth: 0.5,
+											borderTopColor: '#93c5fd',
+											borderTopStyle: 'solid',
+										}}
+									>
+										<Text style={{ fontSize: 10, color: '#444' }}>
+											Total acomptes versés
+										</Text>
+										<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
+											-
+											{formatCurrency(
+												depositPdfData.parentInvoice.deposits_total_ttc ?? 0,
+											)}
+										</Text>
+									</View>
+									{/* Solde = total TTC de la facture de solde */}
+									<View
+										style={{
+											flexDirection: 'row',
+											justifyContent: 'space-between',
+											marginTop: 3,
+										}}
+									>
+										<Text style={{ fontSize: 11, fontWeight: 'bold' }}>
+											Solde à régler
+										</Text>
+										<Text style={{ fontSize: 11, fontWeight: 'bold' }}>
+											{formatCurrency(invoice.total_ttc)}
+										</Text>
+									</View>
+								</>
+							)}
 
-				{(company?.iban || company?.bic || company?.bank_name) && (
-					<View style={styles.bankBlock}>
-						<Text style={styles.bankTitle}>Coordonnées bancaires</Text>
-						{company?.bank_name && <Text>Banque : {company.bank_name}</Text>}
-						{company?.account_holder && (
-							<Text>Titulaire : {company.account_holder}</Text>
-						)}
-						{company?.iban && <Text>IBAN : {company.iban}</Text>}
-						{company?.bic && <Text>BIC : {company.bic}</Text>}
-					</View>
-				)}
+							{/* ── Facture parente : récap des acomptes reçus ── */}
+							{depositPdfData.type === 'parent' && (
+								<>
+									<Text
+										style={{
+											fontSize: 11,
+											fontWeight: 'bold',
+											marginBottom: 6,
+										}}
+									>
+										Acomptes versés
+									</Text>
+									{depositPdfData.deposits.map((dep) => (
+										<View
+											key={dep.id}
+											style={{
+												flexDirection: 'row',
+												justifyContent: 'space-between',
+												marginBottom: 2,
+											}}
+										>
+											<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
+												{dep.number} du {formatDate(dep.date)}
+												{dep.deposit_percentage
+													? ` (${dep.deposit_percentage}%)`
+													: ''}
+												{dep.is_paid ? ' ✓' : ' (en attente)'}
+											</Text>
+											<Text style={{ fontSize: 10, color: '#1d4ed8' }}>
+												{formatCurrency(dep.total_ttc)}
+											</Text>
+										</View>
+									))}
+									<View
+										style={{
+											flexDirection: 'row',
+											justifyContent: 'space-between',
+											marginTop: 4,
+											paddingTop: 4,
+											borderTopWidth: 0.5,
+											borderTopColor: '#93c5fd',
+											borderTopStyle: 'solid',
+										}}
+									>
+										<Text style={{ fontSize: 10 }}>Solde restant</Text>
+										<Text style={{ fontSize: 10, fontWeight: 'bold' }}>
+											{formatCurrency(invoice.balance_due ?? invoice.total_ttc)}
+										</Text>
+									</View>
+								</>
+							)}
+						</View>
+					)}
 
-				{invoice.notes && (
-					<View style={styles.notes}>
-						<Text>Notes :</Text>
-						<Text>{invoice.notes}</Text>
-					</View>
-				)}
+					{invoice.notes && (
+						<View style={styles.notes}>
+							<Text>Notes :</Text>
+							<Text>{invoice.notes}</Text>
+						</View>
+					)}
 
-				{/* ✅ FOOTER LÉGAL - Utilise payment_terms du client en priorité */}
-				{(company?.invoice_footer || paymentTermsText) && (
-					<View style={styles.footerLegal}>
-						{paymentTermsText && <Text>{paymentTermsText}</Text>}
-						{company?.invoice_footer && <Text>{company.invoice_footer}</Text>}
-					</View>
-				)}
+					{/* ✅ FOOTER LÉGAL + GARANTIES — insécables, ensemble */}
+					{(company?.invoice_footer ||
+						paymentTermsText ||
+						(company as any)?.warranties_text) && (
+						<View wrap={false}>
+							{(company?.invoice_footer || paymentTermsText) && (
+								<View style={styles.footerLegal}>
+									{paymentTermsText && <Text>{paymentTermsText}</Text>}
+									{company?.invoice_footer && (
+										<Text>{company.invoice_footer}</Text>
+									)}
+								</View>
+							)}
+							{(company as any)?.warranties_text && (
+								<View style={styles.warranties}>
+									<Text>{(company as any).warranties_text}</Text>
+								</View>
+							)}
+						</View>
+					)}
+				</View>
 
-				{/* ✅ GARANTIES - Affichées en petits caractères sous tout le reste */}
-				{(company as any)?.warranties_text && (
-					<View style={styles.warranties}>
-						<Text>{(company as any).warranties_text}</Text>
-					</View>
-				)}
+				<PaginationPdf libelle={`${documentLabel} ${invoice.number}`} />
 			</Page>
 		</Document>
 	)

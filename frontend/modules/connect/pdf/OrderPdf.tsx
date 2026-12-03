@@ -15,26 +15,33 @@ import {
 	Text,
 	View,
 } from '@react-pdf/renderer'
+import { PaginationPdf } from './pagination-pdf'
 
 const styles = StyleSheet.create({
+	// Mise en page resserrée le 3 décembre 2026 (pagination.test.tsx). Le bas
+	// de page laisse la place au pied fixe (société) ET au numéro de page : le
+	// pied était posé à 24 pt du bas dans une marge de 36, le contenu pouvait
+	// passer dessous.
 	page: {
-		padding: 36,
+		paddingHorizontal: 36,
+		paddingTop: 30,
+		paddingBottom: 52,
 		fontSize: 11,
 		fontFamily: 'Helvetica',
-		lineHeight: 1.4,
+		lineHeight: 1.3,
 	},
 	header: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 		alignItems: 'flex-start',
-		marginBottom: 12,
-		paddingBottom: 10,
+		marginBottom: 8,
+		paddingBottom: 6,
 		borderBottomWidth: 1,
 		borderBottomColor: '#ddd',
 		borderBottomStyle: 'solid',
 	},
 	companyBlock: { maxWidth: '60%' },
-	logo: { width: 80, height: 80, marginBottom: 8, objectFit: 'contain' },
+	logo: { width: 64, height: 64, marginBottom: 6, objectFit: 'contain' },
 	companyName: { fontSize: 18, fontWeight: 'bold', marginBottom: 4 },
 	companyLine: { fontSize: 10, color: '#444' },
 	docInfo: { alignItems: 'flex-end' },
@@ -51,7 +58,7 @@ const styles = StyleSheet.create({
 		marginBottom: 4,
 	},
 	docMeta: { fontSize: 10, color: '#555', marginBottom: 2 },
-	section: { marginBottom: 12 },
+	section: { marginBottom: 8 },
 	sectionTitle: {
 		fontSize: 10,
 		fontWeight: 'bold',
@@ -61,12 +68,11 @@ const styles = StyleSheet.create({
 	},
 	customerName: { fontSize: 13, fontWeight: 'bold', marginBottom: 2 },
 	customerLine: { fontSize: 10, color: '#444', marginBottom: 1 },
+	// Sans cadre extérieur depuis le 3 décembre 2026 : la dernière ligne
+	// voyage avec les totaux (jamais une page qui ne porterait qu'eux), et un
+	// cadre coupé en deux se dessinait mal.
 	table: {
 		marginTop: 8,
-		borderWidth: 1,
-		borderColor: '#ddd',
-		borderStyle: 'solid',
-		borderRadius: 4,
 	},
 	tableHeader: {
 		flexDirection: 'row',
@@ -75,7 +81,7 @@ const styles = StyleSheet.create({
 		borderBottomColor: '#ddd',
 		borderBottomStyle: 'solid',
 		paddingHorizontal: 8,
-		paddingVertical: 5,
+		paddingVertical: 4,
 	},
 	tableRow: {
 		flexDirection: 'row',
@@ -83,12 +89,12 @@ const styles = StyleSheet.create({
 		borderBottomColor: '#eee',
 		borderBottomStyle: 'solid',
 		paddingHorizontal: 8,
-		paddingVertical: 5,
+		paddingVertical: 4,
 	},
 	tableRowLast: {
 		flexDirection: 'row',
 		paddingHorizontal: 8,
-		paddingVertical: 5,
+		paddingVertical: 4,
 	},
 	colDesc: { flex: 3 },
 	colQty: { flex: 1, textAlign: 'right' },
@@ -97,7 +103,7 @@ const styles = StyleSheet.create({
 	colTotal: { flex: 1.2, textAlign: 'right' },
 	thText: { fontSize: 9, fontWeight: 'bold', color: '#555' },
 	tdText: { fontSize: 10 },
-	totalsBlock: { marginTop: 12, alignItems: 'flex-end' },
+	totalsBlock: { marginTop: 10, alignItems: 'flex-end' },
 	totalRow: { flexDirection: 'row', gap: 16, marginBottom: 3 },
 	totalLabel: { fontSize: 10, color: '#555', width: 80, textAlign: 'right' },
 	totalValue: { fontSize: 10, width: 70, textAlign: 'right' },
@@ -114,7 +120,7 @@ const styles = StyleSheet.create({
 		textAlign: 'right',
 	},
 	notes: {
-		marginTop: 16,
+		marginTop: 10,
 		padding: 8,
 		backgroundColor: '#fafafa',
 		borderWidth: 1,
@@ -132,7 +138,7 @@ const styles = StyleSheet.create({
 	notesText: { fontSize: 10, color: '#444' },
 	footer: {
 		position: 'absolute',
-		bottom: 24,
+		bottom: 26,
 		left: 36,
 		right: 36,
 		borderTopWidth: 1,
@@ -176,6 +182,26 @@ export function OrderPdfDocument({
 }: OrderPdfDocumentProps) {
 	const items: any[] = order.items ?? []
 	const co = company as any
+
+	// Une ligne du tableau : insécable, jamais coupée entre deux pages.
+	const ligne = (item: any, idx: number) => {
+		const isLast = idx === items.length - 1
+		const rowStyle = isLast ? styles.tableRowLast : styles.tableRow
+		const vatPct = Math.round((item.vat_rate ?? 0) * 100)
+		return (
+			<View key={item.id ?? idx} style={rowStyle} wrap={false}>
+				<Text style={[styles.tdText, styles.colDesc]}>{item.description}</Text>
+				<Text style={[styles.tdText, styles.colQty]}>{item.quantity}</Text>
+				<Text style={[styles.tdText, styles.colPU]}>
+					{fmt(item.unit_price_ht ?? 0)}
+				</Text>
+				<Text style={[styles.tdText, styles.colVat]}>{vatPct} %</Text>
+				<Text style={[styles.tdText, styles.colTotal]}>
+					{fmt(item.total_ht ?? 0)}
+				</Text>
+			</View>
+		)
+	}
 
 	return (
 		<Document>
@@ -260,55 +286,37 @@ export function OrderPdfDocument({
 						<Text style={[styles.thText, styles.colTotal]}>Total HT</Text>
 					</View>
 
-					{items.map((item, idx) => {
-						const isLast = idx === items.length - 1
-						const rowStyle = isLast ? styles.tableRowLast : styles.tableRow
-						const vatPct = Math.round((item.vat_rate ?? 0) * 100)
-						return (
-							<View key={item.id ?? idx} style={rowStyle}>
-								<Text style={[styles.tdText, styles.colDesc]}>
-									{item.description}
-								</Text>
-								<Text style={[styles.tdText, styles.colQty]}>
-									{item.quantity}
-								</Text>
-								<Text style={[styles.tdText, styles.colPU]}>
-									{fmt(item.unit_price_ht ?? 0)}
-								</Text>
-								<Text style={[styles.tdText, styles.colVat]}>{vatPct} %</Text>
-								<Text style={[styles.tdText, styles.colTotal]}>
-									{fmt(item.total_ht ?? 0)}
-								</Text>
-							</View>
-						)
-					})}
+					{items.slice(0, -1).map(ligne)}
 				</View>
 
-				{/* ── Totaux ───────────────────────────────────────────────── */}
-				<View style={styles.totalsBlock}>
-					<View style={styles.totalRow}>
-						<Text style={styles.totalLabel}>Total HT</Text>
-						<Text style={styles.totalValue}>{fmt(order.total_ht ?? 0)}</Text>
+				{/* ── Dernière ligne + totaux, insécables ensemble ─────────── */}
+				<View wrap={false}>
+					{items.length > 0 && ligne(items[items.length - 1], items.length - 1)}
+					<View style={styles.totalsBlock}>
+						<View style={styles.totalRow}>
+							<Text style={styles.totalLabel}>Total HT</Text>
+							<Text style={styles.totalValue}>{fmt(order.total_ht ?? 0)}</Text>
+						</View>
+						<View style={styles.totalRow}>
+							<Text style={styles.totalLabel}>TVA</Text>
+							<Text style={styles.totalValue}>{fmt(order.total_tva ?? 0)}</Text>
+						</View>
+						<View style={styles.totalRow}>
+							<Text style={styles.grandTotalLabel}>Total TTC</Text>
+							<Text style={styles.grandTotalValue}>
+								{fmt(order.total_ttc ?? 0)}
+							</Text>
+						</View>
 					</View>
-					<View style={styles.totalRow}>
-						<Text style={styles.totalLabel}>TVA</Text>
-						<Text style={styles.totalValue}>{fmt(order.total_tva ?? 0)}</Text>
-					</View>
-					<View style={styles.totalRow}>
-						<Text style={styles.grandTotalLabel}>Total TTC</Text>
-						<Text style={styles.grandTotalValue}>
-							{fmt(order.total_ttc ?? 0)}
-						</Text>
-					</View>
-				</View>
 
-				{/* ── Notes ────────────────────────────────────────────────── */}
-				{order.notes && (
-					<View style={styles.notes}>
-						<Text style={styles.notesTitle}>Notes</Text>
-						<Text style={styles.notesText}>{order.notes}</Text>
-					</View>
-				)}
+					{/* ── Notes : dans le même bloc, jamais seules en page 2 ──── */}
+					{order.notes && (
+						<View style={styles.notes}>
+							<Text style={styles.notesTitle}>Notes</Text>
+							<Text style={styles.notesText}>{order.notes}</Text>
+						</View>
+					)}
+				</View>
 
 				{/* ── Pied de page ─────────────────────────────────────────── */}
 				{co && (
@@ -320,6 +328,8 @@ export function OrderPdfDocument({
 						</Text>
 					</View>
 				)}
+
+				<PaginationPdf libelle={`Bon de commande ${order.number}`} />
 			</Page>
 		</Document>
 	)

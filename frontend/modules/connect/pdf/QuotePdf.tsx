@@ -15,6 +15,7 @@ import {
 	View,
 } from '@react-pdf/renderer'
 import { getUnitPriceTtcBeforeDiscount } from '../utils/formatters'
+import { MARGES_PAGE_PAGINEE, PaginationPdf } from './pagination-pdf'
 
 // Type flexible pour le client
 interface CustomerInfo {
@@ -64,12 +65,13 @@ interface VatBreakdown {
 }
 
 const styles = StyleSheet.create({
+	// Mise en page resserrée le 3 décembre 2026 (pagination.test.tsx).
 	page: {
 		paddingHorizontal: 36,
-		paddingVertical: 20,
+		...MARGES_PAGE_PAGINEE,
 		fontSize: 11,
 		fontFamily: 'Helvetica',
-		lineHeight: 1.4,
+		lineHeight: 1.3,
 	},
 
 	// HEADER : logo à gauche + infos devis à droite
@@ -159,7 +161,7 @@ const styles = StyleSheet.create({
 		fontSize: 12,
 		fontWeight: 'bold',
 		marginBottom: 4,
-		marginTop: 10,
+		marginTop: 6,
 	},
 
 	// TABLE
@@ -168,8 +170,7 @@ const styles = StyleSheet.create({
 		borderBottomWidth: 1,
 		borderBottomColor: '#ccc',
 		borderBottomStyle: 'solid',
-		paddingVertical: 4,
-		marginTop: 10,
+		paddingVertical: 3,
 		backgroundColor: '#f3f3f3',
 	},
 	tableHeaderText: {
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
 	},
 	tableRow: {
 		flexDirection: 'row',
-		paddingVertical: 4,
+		paddingVertical: 3,
 		borderBottomWidth: 0.5,
 		borderBottomColor: '#eee',
 		borderBottomStyle: 'solid',
@@ -211,8 +212,18 @@ const styles = StyleSheet.create({
 	},
 
 	// TOTAUX
+	// La mention « ce document est un devis » à GAUCHE des totaux : la zone
+	// restait vide.
+	recap: {
+		flexDirection: 'row',
+		alignItems: 'flex-start',
+		marginTop: 10,
+		gap: 12,
+	},
+	recapGauche: {
+		flex: 1,
+	},
 	totalsBlock: {
-		marginTop: 14,
 		marginLeft: 'auto',
 		width: 230,
 		padding: 8,
@@ -264,14 +275,13 @@ const styles = StyleSheet.create({
 
 	// NOTES
 	notes: {
-		marginTop: 18,
+		marginTop: 10,
 		fontSize: 10,
 		color: '#555',
 	},
 
 	// DISCLAIMER
 	disclaimerText: {
-		marginTop: 10,
 		fontSize: 8,
 		color: '#666',
 		fontStyle: 'italic',
@@ -279,7 +289,7 @@ const styles = StyleSheet.create({
 
 	// SIGNATURE
 	signatureBlock: {
-		marginTop: 12,
+		marginTop: 10,
 		flexDirection: 'row',
 		justifyContent: 'space-between',
 	},
@@ -290,7 +300,7 @@ const styles = StyleSheet.create({
 		borderColor: '#ddd',
 		borderStyle: 'solid',
 		borderRadius: 4,
-		minHeight: 50,
+		minHeight: 46,
 	},
 	signatureTitle: {
 		fontSize: 10,
@@ -304,13 +314,13 @@ const styles = StyleSheet.create({
 
 	// FOOTER
 	footerLegal: {
-		marginTop: 20,
-		fontSize: 9,
+		marginTop: 10,
+		fontSize: 8,
 		color: '#444',
 		borderTopWidth: 0.5,
 		borderTopColor: '#ddd',
 		borderTopStyle: 'solid',
-		paddingTop: 8,
+		paddingTop: 5,
 	},
 })
 
@@ -433,6 +443,39 @@ export function QuotePdfDocument({
 
 	const vatBreakdown = getVatBreakdown()
 
+	// Une ligne du tableau : insécable, jamais coupée entre deux pages.
+	const ligne = (item: QuoteResponse['items'][number], idx: number) => {
+		const key = `${idx}-${item.name}-${item.quantity}-${item.total_ttc}`
+		const rowStyle =
+			idx % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : [styles.tableRow]
+		const lineDiscount = (item as any).line_discount_value || 0
+		const lineDiscountMode = (item as any).line_discount_mode || 'percent'
+		const discountText =
+			lineDiscount > 0
+				? `${lineDiscount.toFixed(2)}${lineDiscountMode === 'percent' ? '%' : '€'}`
+				: '-'
+
+		return (
+			<View style={rowStyle} key={key} wrap={false}>
+				<View style={styles.colDescription}>
+					<Text>{item.name}</Text>
+					{(item as any).brand_name && (
+						<Text style={{ fontSize: 8, color: '#888' }}>
+							{(item as any).brand_name}
+						</Text>
+					)}
+				</View>
+				<Text style={styles.colQty}>{item.quantity}</Text>
+				<Text style={styles.colUnit}>
+					{getUnitPriceTtcBeforeDiscount(item).toFixed(2)}
+				</Text>
+				<Text style={styles.colDiscount}>{discountText}</Text>
+				<Text style={styles.colTva}>{item.tva_rate}%</Text>
+				<Text style={styles.colTotal}>{item.total_ttc.toFixed(2)}</Text>
+			</View>
+		)
+	}
+
 	return (
 		<Document>
 			<Page size='A4' style={styles.page}>
@@ -537,170 +580,148 @@ export function QuotePdfDocument({
 						</Text>
 					</View>
 
-					{quote.items.map((item, idx) => {
-						const key = `${item.name}-${item.quantity}-${item.unit_price_ht}-${item.tva_rate}-${item.total_ttc}`
-						const isAlt = idx % 2 === 1
-						const rowStyle = isAlt
-							? [styles.tableRow, styles.tableRowAlt]
-							: [styles.tableRow]
-						const lineDiscount = (item as any).line_discount_value || 0
-						const lineDiscountMode =
-							(item as any).line_discount_mode || 'percent'
-						const discountText =
-							lineDiscount > 0
-								? `${lineDiscount.toFixed(2)}${lineDiscountMode === 'percent' ? '%' : '€'}`
-								: '-'
-
-						return (
-							<View style={rowStyle} key={key}>
-								<View style={styles.colDescription}>
-									<Text>{item.name}</Text>
-									{(item as any).brand_name && (
-										<Text style={{ fontSize: 8, color: '#888' }}>
-											{(item as any).brand_name}
-										</Text>
-									)}
-								</View>
-								<Text style={styles.colQty}>{item.quantity}</Text>
-								<Text style={styles.colUnit}>
-									{getUnitPriceTtcBeforeDiscount(item).toFixed(2)}
-								</Text>
-								<Text style={styles.colDiscount}>{discountText}</Text>
-								<Text style={styles.colTva}>{item.tva_rate}%</Text>
-								<Text style={styles.colTotal}>{item.total_ttc.toFixed(2)}</Text>
-							</View>
-						)
-					})}
+					{quote.items.slice(0, -1).map(ligne)}
 				</View>
 
-				{/* TOTAUX */}
-				<View style={styles.totalsBlock}>
-					{hasDiscounts && (
-						<View style={styles.totalsRow}>
-							<Text style={styles.totalsLabel}>Sous-total</Text>
-							<Text style={styles.totalsValue}>
-								{formatCurrency(subTotalBeforeDiscounts)}
+				{/* Tout ce qui suit le tableau (totaux, notes, signatures, mentions)
+				    est UN bloc insécable, avec la dernière ligne : jamais une
+				    page 2 qui ne porterait que des signatures ou des mentions. */}
+				<View wrap={false}>
+					{quote.items.length > 0 &&
+						ligne(quote.items[quote.items.length - 1], quote.items.length - 1)}
+					<View style={styles.recap}>
+						<View style={styles.recapGauche}>
+							<Text style={styles.disclaimerText}>
+								Ce document est un devis et ne constitue pas une facture. Les
+								prix indiqués sont valables jusqu'à la date de validité
+								mentionnée ci-dessus. Passé ce délai, nous nous réservons le
+								droit de modifier les tarifs.
 							</Text>
 						</View>
-					)}
-					{lineDiscountsTotalTtc > 0 && (
-						<View style={styles.totalsRow}>
-							<Text style={styles.totalsDiscount}>Remises lignes</Text>
-							<Text style={styles.totalsDiscount}>
-								-{formatCurrency(lineDiscountsTotalTtc)}
-							</Text>
-						</View>
-					)}
-					{cartDiscountTtc > 0 && (
-						<View style={styles.totalsRow}>
-							<Text style={styles.totalsDiscount}>
-								Remise globale
-								{cartDiscountMode === 'percent' &&
-									cartDiscountValue > 0 &&
-									` (${cartDiscountValue}%)`}
-							</Text>
-							<Text style={styles.totalsDiscount}>
-								-{formatCurrency(cartDiscountTtc)}
-							</Text>
-						</View>
-					)}
-					<View style={styles.totalsRow}>
-						<Text style={styles.totalsLabel}>Total HT</Text>
-						<Text style={styles.totalsValue}>
-							{formatCurrency(quote.total_ht)}
-						</Text>
-					</View>
-
-					<View style={styles.totalsTvaSection}>
-						{vatBreakdown.length > 1 ? (
-							<>
+						{/* TOTAUX */}
+						<View style={styles.totalsBlock}>
+							{hasDiscounts && (
 								<View style={styles.totalsRow}>
-									<Text style={styles.totalsLabel}>Total TVA</Text>
+									<Text style={styles.totalsLabel}>Sous-total</Text>
 									<Text style={styles.totalsValue}>
-										{formatCurrency(quote.total_tva)}
+										{formatCurrency(subTotalBeforeDiscounts)}
 									</Text>
 								</View>
-								{vatBreakdown.map((vb) => (
-									<View key={vb.rate} style={styles.totalsRow}>
-										<Text style={styles.totalsTvaBreakdown}>
-											dont TVA {vb.rate}% sur {vb.base_ht.toFixed(2)} € HT
+							)}
+							{lineDiscountsTotalTtc > 0 && (
+								<View style={styles.totalsRow}>
+									<Text style={styles.totalsDiscount}>Remises lignes</Text>
+									<Text style={styles.totalsDiscount}>
+										-{formatCurrency(lineDiscountsTotalTtc)}
+									</Text>
+								</View>
+							)}
+							{cartDiscountTtc > 0 && (
+								<View style={styles.totalsRow}>
+									<Text style={styles.totalsDiscount}>
+										Remise globale
+										{cartDiscountMode === 'percent' &&
+											cartDiscountValue > 0 &&
+											` (${cartDiscountValue}%)`}
+									</Text>
+									<Text style={styles.totalsDiscount}>
+										-{formatCurrency(cartDiscountTtc)}
+									</Text>
+								</View>
+							)}
+							<View style={styles.totalsRow}>
+								<Text style={styles.totalsLabel}>Total HT</Text>
+								<Text style={styles.totalsValue}>
+									{formatCurrency(quote.total_ht)}
+								</Text>
+							</View>
+
+							<View style={styles.totalsTvaSection}>
+								{vatBreakdown.length > 1 ? (
+									<>
+										<View style={styles.totalsRow}>
+											<Text style={styles.totalsLabel}>Total TVA</Text>
+											<Text style={styles.totalsValue}>
+												{formatCurrency(quote.total_tva)}
+											</Text>
+										</View>
+										{vatBreakdown.map((vb) => (
+											<View key={vb.rate} style={styles.totalsRow}>
+												<Text style={styles.totalsTvaBreakdown}>
+													dont TVA {vb.rate}% sur {vb.base_ht.toFixed(2)} € HT
+												</Text>
+												<Text style={styles.totalsTvaBreakdown}>
+													{vb.vat.toFixed(2)} €
+												</Text>
+											</View>
+										))}
+									</>
+								) : vatBreakdown.length === 1 ? (
+									<View style={styles.totalsRow}>
+										<Text style={styles.totalsLabel}>
+											TVA {vatBreakdown[0].rate}% sur{' '}
+											{vatBreakdown[0].base_ht.toFixed(2)} € HT
 										</Text>
-										<Text style={styles.totalsTvaBreakdown}>
-											{vb.vat.toFixed(2)} €
+										<Text style={styles.totalsValue}>
+											{formatCurrency(vatBreakdown[0].vat)}
 										</Text>
 									</View>
-								))}
-							</>
-						) : vatBreakdown.length === 1 ? (
-							<View style={styles.totalsRow}>
-								<Text style={styles.totalsLabel}>
-									TVA {vatBreakdown[0].rate}% sur{' '}
-									{vatBreakdown[0].base_ht.toFixed(2)} € HT
-								</Text>
-								<Text style={styles.totalsValue}>
-									{formatCurrency(vatBreakdown[0].vat)}
+								) : (
+									<View style={styles.totalsRow}>
+										<Text style={styles.totalsLabel}>TVA</Text>
+										<Text style={styles.totalsValue}>
+											{formatCurrency(quote.total_tva)}
+										</Text>
+									</View>
+								)}
+							</View>
+
+							<View style={[styles.totalsRow, styles.totalsGrand]}>
+								<Text style={styles.totalsGrandText}>Total TTC</Text>
+								<Text style={styles.totalsGrandText}>
+									{formatCurrency(quote.total_ttc)}
 								</Text>
 							</View>
-						) : (
-							<View style={styles.totalsRow}>
-								<Text style={styles.totalsLabel}>TVA</Text>
-								<Text style={styles.totalsValue}>
-									{formatCurrency(quote.total_tva)}
-								</Text>
-							</View>
-						)}
+						</View>
 					</View>
 
-					<View style={[styles.totalsRow, styles.totalsGrand]}>
-						<Text style={styles.totalsGrandText}>Total TTC</Text>
-						<Text style={styles.totalsGrandText}>
-							{formatCurrency(quote.total_ttc)}
-						</Text>
-					</View>
-				</View>
+					{/* NOTES */}
+					{quote.notes && (
+						<View style={styles.notes}>
+							<Text>Notes :</Text>
+							<Text>{quote.notes}</Text>
+						</View>
+					)}
 
-				{/* NOTES */}
-				{quote.notes && (
-					<View style={styles.notes}>
-						<Text>Notes :</Text>
-						<Text>{quote.notes}</Text>
-					</View>
-				)}
-
-				{/* DISCLAIMER */}
-				<Text style={styles.disclaimerText}>
-					Ce document est un devis et ne constitue pas une facture. Les prix
-					indiqués sont valables jusqu'à la date de validité mentionnée
-					ci-dessus. Passé ce délai, nous nous réservons le droit de modifier
-					les tarifs.
-				</Text>
-
-				{/* BLOC SIGNATURE */}
-				<View style={styles.signatureBlock}>
-					<View style={styles.signatureBox}>
-						<Text style={styles.signatureTitle}>Bon pour accord</Text>
-						<Text style={styles.signatureSubtitle}>
-							Date et signature du client
-						</Text>
-					</View>
-					<View style={styles.signatureBox}>
-						<Text style={styles.signatureTitle}>Pour {companyName}</Text>
-						<Text style={styles.signatureSubtitle}>Signature</Text>
-					</View>
-				</View>
-
-				{/* PIED DE PAGE */}
-				{(company?.invoice_footer || company?.default_payment_terms_days) && (
-					<View style={styles.footerLegal}>
-						{company?.default_payment_terms_days && (
-							<Text>
-								Conditions de paiement : {company.default_payment_terms_days}{' '}
-								jours après acceptation.
+					{/* BLOC SIGNATURE */}
+					<View style={styles.signatureBlock} wrap={false}>
+						<View style={styles.signatureBox}>
+							<Text style={styles.signatureTitle}>Bon pour accord</Text>
+							<Text style={styles.signatureSubtitle}>
+								Date et signature du client
 							</Text>
-						)}
-						{company?.invoice_footer && <Text>{company.invoice_footer}</Text>}
+						</View>
+						<View style={styles.signatureBox}>
+							<Text style={styles.signatureTitle}>Pour {companyName}</Text>
+							<Text style={styles.signatureSubtitle}>Signature</Text>
+						</View>
 					</View>
-				)}
+
+					{/* PIED DE PAGE */}
+					{(company?.invoice_footer || company?.default_payment_terms_days) && (
+						<View style={styles.footerLegal} wrap={false}>
+							{company?.default_payment_terms_days && (
+								<Text>
+									Conditions de paiement : {company.default_payment_terms_days}{' '}
+									jours après acceptation.
+								</Text>
+							)}
+							{company?.invoice_footer && <Text>{company.invoice_footer}</Text>}
+						</View>
+					)}
+				</View>
+
+				<PaginationPdf libelle={`Devis n° ${quote.number}`} />
 			</Page>
 		</Document>
 	)
