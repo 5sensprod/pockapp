@@ -131,6 +131,10 @@ export interface CarteCadeauRecord {
 	note?: string
 	/** Nom du vendeur, gardé à la vente. */
 	seller_name?: string
+	/** Issue du dernier e-mail : quand, et l'erreur s'il a échoué. */
+	last_email_at?: string
+	last_email_error?: string
+	reminder_sent_at?: string
 	customer?: string
 	sale_document?: string
 	created: string
@@ -295,6 +299,38 @@ export function useMouvementsCarte(carteId?: string) {
 }
 
 /** Gestes d'administrateur : le serveur refuse s'il n'en est pas un. */
+/** L'adresse à qui partent le décompte et le rappel. Vide : plus d'e-mail. */
+export function useEmailCarte() {
+	const pb = usePocketBase()
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { carteId: string; email: string }) =>
+			(await pb.send(`/api/gift-cards/${input.carteId}/email`, {
+				method: 'POST',
+				body: JSON.stringify({ email: input.email }),
+				headers: { 'Content-Type': 'application/json' },
+			})) as CarteCadeau,
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
+		},
+	})
+}
+
+/** Envoie le relevé maintenant, et attend la réponse du serveur d'envoi. */
+export function useEnvoyerReleve() {
+	const pb = usePocketBase()
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (carteId: string) =>
+			await pb.send(`/api/gift-cards/${carteId}/send-statement`, {
+				method: 'POST',
+			}),
+		onSettled: () => {
+			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
+		},
+	})
+}
+
 export function useGesteCarte() {
 	const pb = usePocketBase()
 	const queryClient = useQueryClient()

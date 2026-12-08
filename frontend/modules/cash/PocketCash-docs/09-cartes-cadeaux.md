@@ -306,6 +306,24 @@ déclenché sans geste du vendeur — les envois actuels sont tous manuels.
 
 ---
 
+**Fait le 8 décembre 2026** (`backend/giftcards/emails.go`, `tache.go`) :
+
+- trois e-mails — **vente**, **relevé** (après un achat payé par la carte ou un
+  recrédit, et à la demande depuis la fiche), **rappel** à 30 jours de la fin
+  quand il reste un solde ;
+- ⚠️ **le code COMPLET part dans l'e-mail de vente, et là seulement**
+  (décision du propriétaire, même jour) : l'acheteur retrouve sa carte s'il
+  perd l'étiquette. Relevé et rappel le masquent ;
+- envoi APRÈS la transaction et sans la faire attendre (`envoyerPlusTard`) ;
+  l'issue s'écrit sur une carte RELUE (`last_email_at`, `last_email_error`) —
+  un débit passé pendant l'envoi n'est pas écrasé (gardien
+  `TestEnvoiNEcrasePasUnDebitConcurrent`) ;
+- la tâche, toutes les heures : expire les cartes dont la fin est passée
+  (mouvement `expiration` du solde restant), puis envoie les rappels ; un
+  rappel en échec n'est retenté qu'après 20 h ;
+- sans SMTP configuré, rien ne part et l'erreur se lit sur la fiche ;
+- la fiche permet de saisir ou corriger l'adresse et d'« Envoyer le relevé ».
+
 ## 9. Décisions à rendre
 
 | # | Question | Proposition |

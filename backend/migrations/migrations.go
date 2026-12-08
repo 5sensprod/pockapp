@@ -197,6 +197,9 @@ func RunMigrations(app *pocketbase.PocketBase) error {
 
 		// 32. Le nom du vendeur gardé sur la carte cadeau, au moment de la vente.
 		AddSellerNameToGiftCards,
+
+		// 33. L'issue du dernier e-mail d'une carte cadeau.
+		AddEmailStateToGiftCards,
 	}
 
 	for _, migrate := range migrations {

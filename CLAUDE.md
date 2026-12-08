@@ -302,6 +302,19 @@ Trois, et trois seulement :
 
 Toute nouvelle sortie réseau s'ajoute à cette liste, dans ce fichier.
 
+14. **E-mails par le SMTP de PocketBase** — `pb.NewMailClient()`, serveur et
+    expéditeur réglés dans « SMTP » (`backend/routes/smtp_settings_routes.go`).
+    Existait sans être inscrit ici : factures, avoirs, devis, bons de commande
+    et dépôts (`*_email_routes.go`), tous sur un geste du vendeur. ⚠️ **Depuis
+    le 8 décembre 2026, des envois AUTOMATIQUES** : les cartes cadeaux
+    (`backend/giftcards/emails.go`, `tache.go`) écrivent à l'acheteur à la
+    vente, après chaque achat payé par la carte et un mois avant la fin. Ce
+    qui part : l'adresse de l'acheteur, le nom du magasin, un solde, une date,
+    le montant du dernier mouvement — **le code complet dans l'e-mail de vente
+    SEULEMENT** (décision du propriétaire), masqué ensuite. Aucun article.
+    Sans SMTP réglé, rien ne part (`ErrSMTPAbsent`, pas de repli sur
+    `sendmail`). Gardien : `backend/giftcards/emails_test.go`.
+
 4. **Publication du menu** — `backend/routes/site_publish_routes.go` —
    `https://axemusique.shop/server/api/publish-menu.php`, POST, en-tête
    `X-API-Key`. Sortante uniquement, déclenchée par le bouton « Publier le

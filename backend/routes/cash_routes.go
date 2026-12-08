@@ -152,15 +152,21 @@ func RegisterCashRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 
 		// L'avoir et le recrédit des cartes s'écrivent ensemble ou pas du tout.
 		var result *backend.RefundResult
+		var cartesRecreditees []string
 		err = app.Dao().RunInTransaction(func(tx *daos.Dao) error {
 			var err error
 			result, err = backend.CreateCreditNote(tx, refundInput, soldByID)
 			if err != nil || !payload.RecreditGiftCard {
 				return err
 			}
-			return giftcards.RecrediterTicket(tx, orig, result.CreditNote.Id,
+			cartesRecreditees, err = giftcards.RecrediterTicket(tx, orig, result.CreditNote.Id,
 				absFloat(result.CreditNote.GetFloat("total_ttc")), soldByID)
+			return err
 		})
+		if err == nil {
+			// Le décompte part APRÈS la transaction, sans l'attendre.
+			envoyerReleves(app, cartesRecreditees)
+		}
 		if _, nomme := giftcards.EstErreur(err); nomme {
 			return repondreRefusCarte(c, err)
 		}

@@ -22,10 +22,12 @@ import {
 	dateCarte,
 	refusCarte,
 	statutEffectif,
+	useEmailCarte,
+	useEnvoyerReleve,
 	useGesteCarte,
 	useMouvementsCarte,
 } from '@/lib/queries/gift-cards'
-import { Loader2, Printer } from 'lucide-react'
+import { Loader2, Mail, Printer } from 'lucide-react'
 import { useState } from 'react'
 import { ImprimerCarteDialog } from '@/modules/cash/components/terminal/gift-card/ImprimerCarteDialog'
 import { BadgeStatut, formatEuros } from './commun'
@@ -75,6 +77,59 @@ export function FicheCarteDialog({
 
 	const [geste, setGeste] = useState<Geste | null>(null)
 	const [impression, setImpression] = useState(false)
+
+	// E-mail : l'adresse et l'issue du dernier envoi, tenues ici parce que la
+	// ligne de la liste qui a ouvert la fiche ne se met pas à jour.
+	const [email, setEmail] = useState(carte.buyer_email ?? '')
+	const [emailEnregistre, setEmailEnregistre] = useState(
+		carte.buyer_email ?? '',
+	)
+	const [etatEnvoi, setEtatEnvoi] = useState<{
+		ok: boolean
+		texte: string
+	} | null>(
+		carte.last_email_error
+			? {
+					ok: false,
+					texte: `Dernier envoi en échec : ${carte.last_email_error}`,
+				}
+			: carte.last_email_at
+				? {
+						ok: true,
+						texte: `Dernier e-mail envoyé le ${new Date(carte.last_email_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}`,
+					}
+				: null,
+	)
+	const enregistrerEmail = useEmailCarte()
+	const envoyerReleve = useEnvoyerReleve()
+
+	const sauverEmail = async () => {
+		try {
+			await enregistrerEmail.mutateAsync({
+				carteId: carte.id,
+				email: email.trim(),
+			})
+			setEmailEnregistre(email.trim())
+			setEtatEnvoi({ ok: true, texte: 'Adresse enregistrée.' })
+		} catch (err) {
+			setEtatEnvoi({
+				ok: false,
+				texte: refusCarte(err)?.message ?? 'Adresse non enregistrée.',
+			})
+		}
+	}
+
+	const releve = async () => {
+		try {
+			await envoyerReleve.mutateAsync(carte.id)
+			setEtatEnvoi({ ok: true, texte: `Relevé envoyé à ${emailEnregistre}.` })
+		} catch (err) {
+			setEtatEnvoi({
+				ok: false,
+				texte: refusCarte(err)?.message ?? "L'e-mail n'est pas parti.",
+			})
+		}
+	}
 	const [motif, setMotif] = useState('')
 	const [montant, setMontant] = useState('')
 	const [echeance, setEcheance] = useState('')
@@ -155,6 +210,54 @@ export function FicheCarteDialog({
 							<span className='font-medium'>{dateCarte(vue.expires_on)}</span>
 						</div>
 					</div>
+				</div>
+
+				<div className='space-y-1.5'>
+					<Label htmlFor='email-carte-fiche' className='text-xs'>
+						E-mail du client (décompte après chaque achat, rappel un mois avant
+						la fin)
+					</Label>
+					<div className='flex gap-2'>
+						<Input
+							id='email-carte-fiche'
+							type='email'
+							value={email}
+							onChange={(e) => setEmail(e.target.value)}
+							placeholder='client@exemple.fr'
+						/>
+						<Button
+							variant='outline'
+							onClick={() => void sauverEmail()}
+							disabled={
+								email.trim() === emailEnregistre || enregistrerEmail.isPending
+							}
+						>
+							Enregistrer
+						</Button>
+						<Button
+							variant='outline'
+							onClick={() => void releve()}
+							disabled={
+								emailEnregistre === '' ||
+								email.trim() !== emailEnregistre ||
+								envoyerReleve.isPending
+							}
+						>
+							{envoyerReleve.isPending ? (
+								<Loader2 className='mr-2 h-4 w-4 animate-spin' />
+							) : (
+								<Mail className='mr-2 h-4 w-4' />
+							)}
+							Envoyer le relevé
+						</Button>
+					</div>
+					{etatEnvoi && (
+						<p
+							className={`text-xs ${etatEnvoi.ok ? 'text-muted-foreground' : 'text-destructive'}`}
+						>
+							{etatEnvoi.texte}
+						</p>
+					)}
 				</div>
 
 				{carte.note && (

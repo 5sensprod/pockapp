@@ -362,6 +362,7 @@ func RegisterPosRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 		// le 8 décembre 2026, le ticket s'écrivait seul, hors transaction.
 		var ticket, lastCashMovement *models.Record
 		var ticketNumber string
+		var cartesDebitees []string
 		utilisateurID := ""
 		if info.AuthRecord != nil {
 			utilisateurID = info.AuthRecord.Id
@@ -486,10 +487,12 @@ func RegisterPosRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 				if p.AccountingCategory != CategorieCarteCadeau {
 					continue
 				}
-				if _, err := giftcards.Debiter(dao, input.OwnerCompany, p.GiftCardCode, p.Amount,
-					ticket.Id, utilisateurID, jourCarte()); err != nil {
+				carte, err := giftcards.Debiter(dao, input.OwnerCompany, p.GiftCardCode, p.Amount,
+					ticket.Id, utilisateurID, jourCarte())
+				if err != nil {
 					return err
 				}
+				cartesDebitees = append(cartesDebitees, carte.Id)
 			}
 
 			// 10) Créer les mouvements de caisse (une entrée par ligne espèces)
@@ -553,6 +556,9 @@ func RegisterPosRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			}
 			return apis.NewApiError(500, "Erreur création ticket", txErr)
 		}
+
+		// Le décompte des cartes part APRÈS la transaction, sans l'attendre.
+		envoyerReleves(app, cartesDebitees)
 
 		log.Printf("✅ Ticket %s créé: %.2f€ TTC | %d moyen(s) | session: %s",
 			ticketNumber, totals.TotalTTC, len(payments), input.SessionID)

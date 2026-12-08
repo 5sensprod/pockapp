@@ -211,3 +211,26 @@ func AddSellerNameToGiftCards(app *pocketbase.PocketBase) error {
 	})
 	return app.Dao().SaveCollection(col)
 }
+
+// AddEmailStateToGiftCards garde l'issue du dernier e-mail d'une carte :
+// quand, et l'erreur s'il a échoué (vide sinon). Un envoi ne bloque jamais une
+// vente : c'est ici, et sur la fiche, que son échec se lit. Idempotente.
+func AddEmailStateToGiftCards(app *pocketbase.PocketBase) error {
+	col, err := app.Dao().FindCollectionByNameOrId("gift_cards")
+	if err != nil {
+		return err
+	}
+	change := false
+	if col.Schema.GetFieldByName("last_email_at") == nil {
+		col.Schema.AddField(&schema.SchemaField{Name: "last_email_at", Type: schema.FieldTypeDate, Options: &schema.DateOptions{}})
+		change = true
+	}
+	if col.Schema.GetFieldByName("last_email_error") == nil {
+		col.Schema.AddField(&schema.SchemaField{Name: "last_email_error", Type: schema.FieldTypeText, Options: &schema.TextOptions{Max: types.Pointer(500)}})
+		change = true
+	}
+	if !change {
+		return nil
+	}
+	return app.Dao().SaveCollection(col)
+}

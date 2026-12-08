@@ -14,6 +14,7 @@ import (
 	"pocket-react/backend/backup"
 	"pocket-react/backend/hooks"
 	"pocket-react/backend/migrations"
+	"pocket-react/backend/giftcards"
 	"pocket-react/backend/promo"
 	"pocket-react/backend/routes"
 
@@ -258,6 +259,11 @@ func startPocketBaseNoCobra(pb *pocketbase.PocketBase, embeddedAssets embed.FS) 
 		// tarif ». La caisse et le site n'en dépendent pas — ils lisent la
 		// période eux-mêmes — : la tâche range la fiche, rien de plus.
 		promo.DemarrerExpiration(pb)
+
+		// Cartes cadeaux : expiration et rappel un mois avant la fin, par le
+		// SMTP de PocketBase (frontend/modules/cash/PocketCash-docs/
+		// 09-cartes-cadeaux.md, §8).
+		giftcards.DemarrerTache(pb)
 
 		// ── Sauvegarde distante ─────────────────────────────────────────────
 		//

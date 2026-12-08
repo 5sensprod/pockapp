@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -91,7 +92,7 @@ func repondreRefusCarte(c echo.Context, err error) error {
 	case "carte_inconnue":
 		statut = http.StatusNotFound
 	case "code_invalide", "montant_invalide", "montant_hors_bornes", "echeance_invalide",
-		"motif_absent", "origine_inconnue", "moyen_refuse":
+		"motif_absent", "origine_inconnue", "moyen_refuse", "email_invalide", "email_absent":
 		statut = http.StatusBadRequest
 	}
 	corps := map[string]any{"code": e.Code, "message": e.Message}
@@ -384,6 +385,7 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 		}
 
 		log.Printf("🎁 Carte cadeau vendue : %s, %.2f € (%s)", document.GetString("number"), montant, p.MethodLabel)
+		envoyerPlusTard(app, carte.Id, giftcards.MailVente)
 		return c.JSON(http.StatusCreated, map[string]any{
 			"card":            versReponse(carte),
 			"document_id":     document.Id,
@@ -416,6 +418,49 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			return c.JSON(http.StatusOK, versReponse(carte))
 		})
 	}
+	// ── E-mail : saisir l'adresse, envoyer le relevé (session) ──────────────
+	// L'adresse est celle à qui le décompte et le rappel partiront (§8). Elle
+	// s'écrit ici, jamais par l'API : la collection n'a pas de règle d'écriture.
+	router.POST("/api/gift-cards/:id/email", func(c echo.Context) error {
+		var corps struct {
+			Email string `json:"email"`
+		}
+		if err := c.Bind(&corps); err != nil {
+			return apis.NewBadRequestError("Corps de requête invalide", err)
+		}
+		adresse := strings.TrimSpace(corps.Email)
+		if adresse != "" {
+			if _, err := mail.ParseAddress(adresse); err != nil {
+				return repondreRefusCarte(c, &giftcards.Erreur{Code: "email_invalide", Message: "Adresse e-mail invalide."})
+			}
+		}
+		carte, err := app.Dao().FindRecordById("gift_cards", c.PathParam("id"))
+		if err != nil {
+			return repondreRefusCarte(c, &giftcards.Erreur{Code: "carte_inconnue", Message: "Carte cadeau introuvable."})
+		}
+		carte.Set("buyer_email", adresse)
+		if err := app.Dao().SaveRecord(carte); err != nil {
+			return apis.NewApiError(http.StatusInternalServerError, "Adresse non enregistrée", err)
+		}
+		return c.JSON(http.StatusOK, versReponse(carte))
+	}, apis.RequireRecordAuth())
+
+	// Envoi À LA DEMANDE : on attend la réponse du serveur d'envoi, pour dire
+	// au vendeur si c'est parti.
+	router.POST("/api/gift-cards/:id/send-statement", func(c echo.Context) error {
+		carte, err := app.Dao().FindRecordById("gift_cards", c.PathParam("id"))
+		if err != nil {
+			return repondreRefusCarte(c, &giftcards.Erreur{Code: "carte_inconnue", Message: "Carte cadeau introuvable."})
+		}
+		if strings.TrimSpace(carte.GetString("buyer_email")) == "" {
+			return repondreRefusCarte(c, &giftcards.Erreur{Code: "email_absent", Message: "Cette carte n'a pas d'adresse e-mail."})
+		}
+		if err := giftcards.Envoyer(app.Dao(), carte.Id, giftcards.MailReleve, giftcards.ExpediteurPocketBase(app)); err != nil {
+			return repondreRefusCarte(c, &giftcards.Erreur{Code: "envoi_echoue", Message: "L'e-mail n'est pas parti : " + err.Error()})
+		}
+		return c.JSON(http.StatusOK, map[string]any{"envoye": true})
+	}, apis.RequireRecordAuth())
+
 	router.POST("/api/gift-cards/:id/cancel", administrer(func(tx *daos.Dao, id string, g geste, user string) (*models.Record, error) {
 		return giftcards.Annuler(tx, id, g.Motif, user)
 	}), apis.RequireRecordAuth())
@@ -425,6 +470,28 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 	router.POST("/api/gift-cards/:id/extend", administrer(func(tx *daos.Dao, id string, g geste, user string) (*models.Record, error) {
 		return giftcards.Prolonger(tx, id, strings.TrimSpace(g.ExpiresOn), g.Motif, user, jourCarte())
 	}), apis.RequireRecordAuth())
+}
+
+// envoyerPlusTard envoie un e-mail de carte SANS faire attendre la caisse :
+// SMTP peut prendre des secondes, ou échouer. L'issue est écrite sur la carte
+// (`last_email_error`) et se lit sur sa fiche.
+func envoyerPlusTard(app *pocketbase.PocketBase, carteID, nature string) {
+	go func() {
+		if err := giftcards.Envoyer(app.Dao(), carteID, nature, giftcards.ExpediteurPocketBase(app)); err != nil {
+			log.Printf("🎁 carte %s : e-mail %s non envoyé — %v", carteID, nature, err)
+		}
+	}()
+}
+
+// envoyerReleves envoie le décompte de chaque carte, une seule fois par carte.
+func envoyerReleves(app *pocketbase.PocketBase, cartes []string) {
+	vues := map[string]bool{}
+	for _, id := range cartes {
+		if !vues[id] {
+			vues[id] = true
+			envoyerPlusTard(app, id, giftcards.MailReleve)
+		}
+	}
 }
 
 // sessionPourEncaissement rend la session où ranger un encaissement : celle

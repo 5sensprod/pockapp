@@ -127,6 +127,13 @@ func banc(t *testing.T) (*pocketbase.PocketBase, string) {
 	if err := migrations.EnsureGiftCardsCollections(app); err != nil {
 		t.Fatalf("migration: %v", err)
 	}
+	for _, m := range []func(*pocketbase.PocketBase) error{
+		migrations.AddSellerNameToGiftCards, migrations.AddEmailStateToGiftCards,
+	} {
+		if err := m(app); err != nil {
+			t.Fatalf("migration: %v", err)
+		}
+	}
 	col, _ := app.Dao().FindCollectionByNameOrId("companies")
 	societe := models.NewRecord(col)
 	societe.Set("name", "Magasin")

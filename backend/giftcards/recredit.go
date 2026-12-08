@@ -41,16 +41,17 @@ func payeParCartes(dao *daos.Dao, ticket *models.Record) ([]string, map[string]f
 }
 
 // RecrediterTicket rend `montant` aux cartes qui ont payé `ticket`, pour
-// l'avoir `avoirID`. Refus `recredit_impossible` si le ticket n'a rien payé
-// par carte, `recredit_depasse` si le montant excède ce qui reste à rendre.
-func RecrediterTicket(dao *daos.Dao, ticket *models.Record, avoirID string, montant float64, userID string) error {
+// l'avoir `avoirID`, et rend les identifiants des cartes recréditées. Refus
+// `recredit_impossible` si le ticket n'a rien payé par carte,
+// `recredit_depasse` si le montant excède ce qui reste à rendre.
+func RecrediterTicket(dao *daos.Dao, ticket *models.Record, avoirID string, montant float64, userID string) ([]string, error) {
 	montant = arrondi(montant)
 	cartes, payes, err := payeParCartes(dao, ticket)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(cartes) == 0 {
-		return refus("recredit_impossible", "Ce ticket n'a pas été payé par carte cadeau.")
+		return nil, refus("recredit_impossible", "Ce ticket n'a pas été payé par carte cadeau.")
 	}
 
 	type part struct {
@@ -62,13 +63,13 @@ func RecrediterTicket(dao *daos.Dao, ticket *models.Record, avoirID string, mont
 	for _, id := range cartes {
 		carte, err := dao.FindRecordById("gift_cards", id)
 		if err != nil {
-			return refus("carte_inconnue", "Une carte de ce ticket est introuvable.")
+			return nil, refus("carte_inconnue", "Une carte de ce ticket est introuvable.")
 		}
 		deja, err := dao.FindRecordsByFilter("gift_card_movements",
 			"gift_card = {:g} && kind = 'recredit' && invoice.original_invoice_id = {:t}", "", 0, 0,
 			dbx.Params{"g": carte.Id, "t": ticket.Id})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		reste := payes[id]
 		for _, m := range deja {
@@ -84,10 +85,11 @@ func RecrediterTicket(dao *daos.Dao, ticket *models.Record, avoirID string, mont
 		e := refus("recredit_depasse",
 			"Il ne reste que %.2f € payés par carte cadeau à rendre sur ce ticket.", totalReste)
 		e.Solde = totalReste
-		return e
+		return nil, e
 	}
 
 	aRendre := montant
+	var recreditees []string
 	for _, p := range parts {
 		if aRendre <= 0 {
 			break
@@ -97,9 +99,10 @@ func RecrediterTicket(dao *daos.Dao, ticket *models.Record, avoirID string, mont
 			rendu = aRendre
 		}
 		if _, err := Recrediter(dao, p.carte.Id, rendu, avoirID, userID); err != nil {
-			return err
+			return nil, err
 		}
+		recreditees = append(recreditees, p.carte.Id)
 		aRendre = arrondi(aRendre - rendu)
 	}
-	return nil
+	return recreditees, nil
 }
