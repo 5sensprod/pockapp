@@ -29,15 +29,23 @@ export type CarteAImprimer = {
 	magasin?: string
 }
 
-/** La géométrie, en millimètres. */
+/** Largeur maximale du code-barres. Une carte physique fait 85,6 mm : le code
+ *  ne prend pas toute la largeur du papier (A4 sur « Adobe PDF », 62 mm sur un
+ *  rouleau large). 45 mm laissent ~0,22 mm par module à 16 caractères,
+ *  au-dessus de ce qu'une scanette lit sans peine. */
+export const LARGEUR_CODE_MAX_MM = 45
+
+/** La géométrie, en millimètres. Le code est CENTRÉ sur le papier. */
 export function geometrieCarte(largeur: number) {
 	const marge = 2
 	const codeBarres = 10
 	const texteCode = 3.4
 	const yTexte = marge + codeBarres + 1
+	const largeurBarres = Math.min(largeur - 2 * marge, LARGEUR_CODE_MAX_MM)
 	return {
 		marge,
-		largeurBarres: largeur - 2 * marge,
+		largeurBarres,
+		xBarres: (largeur - largeurBarres) / 2,
 		codeBarres,
 		yTexte,
 		texteCode,
@@ -87,7 +95,7 @@ export async function rendreEtiquetteCarte(
 	})
 	ctx.drawImage(
 		barres,
-		mm(g.marge),
+		mm(g.xBarres),
 		mm(g.marge),
 		mm(g.largeurBarres),
 		mm(g.codeBarres),

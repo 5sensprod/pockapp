@@ -41,6 +41,8 @@ import {
 	DEFAULT_LABEL_LENGTH_MM,
 	labelPageSizeQueryOptions,
 	loadLabelPrinter,
+	longueurDemandee,
+	margeEntrainement,
 	saveLabelPrinter,
 	usePrintLabelMutation,
 } from '@/lib/labels/label-printing'
@@ -100,7 +102,7 @@ export function PrintLabelDialog({ product, open, onOpenChange }: Props) {
 		const printableLong = Math.max(probe.data.widthMm, probe.data.heightMm)
 		return {
 			rollWidthMm: Math.min(probe.data.widthMm, probe.data.heightMm),
-			feedMarginMm: DEFAULT_LABEL_LENGTH_MM - printableLong,
+			feedMarginMm: margeEntrainement(printableLong),
 		}
 	}, [probe.data])
 
@@ -145,7 +147,7 @@ export function PrintLabelDialog({ product, open, onOpenChange }: Props) {
 			copies,
 			// La longueur DEMANDÉE au pilote comprend son entraînement ; celle
 			// que le contenu occupe, non.
-			lengthMm: Math.ceil(layout.lengthMm + media.feedMarginMm),
+			lengthMm: longueurDemandee(layout.lengthMm, media.feedMarginMm),
 		})
 		onOpenChange(false)
 	}
@@ -189,7 +191,7 @@ export function PrintLabelDialog({ product, open, onOpenChange }: Props) {
 							<p className='text-muted-foreground text-xs'>
 								Étiquette {layout.rollWidthMm.toFixed(0)} ×{' '}
 								<strong>{layout.lengthMm.toFixed(1)} mm</strong> — coupe à{' '}
-								{Math.ceil(layout.lengthMm + media.feedMarginMm)} mm
+								{longueurDemandee(layout.lengthMm, media.feedMarginMm)} mm
 							</p>
 						)}
 					</div>

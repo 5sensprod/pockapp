@@ -27,6 +27,8 @@ import {
 	DEFAULT_LABEL_LENGTH_MM,
 	labelPageSizeQueryOptions,
 	loadLabelPrinter,
+	longueurDemandee,
+	margeEntrainement,
 	saveLabelPrinter,
 	usePrintLabelMutation,
 } from '@/lib/labels/label-printing'
@@ -70,7 +72,7 @@ export function ImprimerCarteDialog({
 		const long = Math.max(sonde.data.widthMm, sonde.data.heightMm)
 		return {
 			largeur: Math.min(sonde.data.widthMm, sonde.data.heightMm),
-			entrainement: DEFAULT_LABEL_LENGTH_MM - long,
+			entrainement: margeEntrainement(long),
 		}
 	}, [sonde.data])
 
@@ -103,7 +105,7 @@ export function ImprimerCarteDialog({
 			image: r.image,
 			printerName: imprimante,
 			copies: 1,
-			lengthMm: Math.ceil(r.longueurMm + media.entrainement),
+			lengthMm: longueurDemandee(r.longueurMm, media.entrainement),
 		})
 		onClose()
 	}

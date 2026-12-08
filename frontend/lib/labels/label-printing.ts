@@ -52,6 +52,34 @@ export const labelKeys = {
  *  est calculée à partir du contenu (`label-layout.ts`). */
 export const DEFAULT_LABEL_LENGTH_MM = 50
 
+/** Bornes de `lengthMm` acceptées par `POST /api/labels/print`
+ *  (`label_print_routes.go`, minLabelLengthMM / maxLabelLengthMM). */
+const LONGUEUR_MIN_MM = 15
+const LONGUEUR_MAX_MM = 300
+
+/**
+ * La marge que le pilote retire au déroulement, déduite de sa zone imprimable
+ * pour la longueur de référence.
+ *
+ * Jamais négative : une imprimante qui n'est PAS une étiqueteuse (« Adobe
+ * PDF », une laser A4) ignore la longueur demandée et répond par sa feuille —
+ * 297 mm pour 50 demandés. La soustraction donnait alors −247 mm, la longueur
+ * envoyée devenait négative et le serveur refusait l'impression (constaté le
+ * 8 décembre 2026).
+ */
+export function margeEntrainement(longueurImprimableMm: number): number {
+	return Math.max(0, DEFAULT_LABEL_LENGTH_MM - longueurImprimableMm)
+}
+
+/** La longueur à DEMANDER au pilote : le contenu plus son entraînement,
+ *  ramenée dans les bornes que le serveur accepte. */
+export function longueurDemandee(contenuMm: number, margeMm: number): number {
+	return Math.min(
+		LONGUEUR_MAX_MM,
+		Math.max(LONGUEUR_MIN_MM, Math.ceil(contenuMm + margeMm)),
+	)
+}
+
 type PocketBaseClient = ReturnType<typeof usePocketBase>
 
 export function labelPageSizeQueryOptions(
@@ -104,8 +132,14 @@ export function usePrintLabelMutation() {
 					: 'Étiquette envoyée',
 			)
 		},
-		onError: (error: Error) => {
-			toast.error(`Impression impossible : ${error.message}`)
+		onError: (error: Error & { response?: { error?: unknown } }) => {
+			// La route rend son erreur dans `error`, pas dans `message` : sans
+			// cette lecture, le SDK n'affichait que « Something went wrong ».
+			const detail =
+				typeof error.response?.error === 'string'
+					? error.response.error
+					: error.message
+			toast.error(`Impression impossible : ${detail}`)
 		},
 	})
 }
