@@ -18,6 +18,7 @@ import (
 	"github.com/pocketbase/pocketbase/models"
 
 	"pocket-react/backend"
+	"pocket-react/backend/giftcards"
 	"pocket-react/backend/hash"
 	"pocket-react/backend/remise"
 )
@@ -42,6 +43,9 @@ type PosPaymentEntry struct {
 	AccountingCategory string  `json:"accounting_category"` // cash | card | check | transfer | other
 	Amount             float64 `json:"amount"`
 	AmountReceived     float64 `json:"amount_received,omitempty"` // Pour les espèces uniquement
+	// Code de la carte débitée, pour une ligne de catégorie `gift_card`
+	// (09-cartes-cadeaux.md, §5.2). Une telle ligne sans code est refusée.
+	GiftCardCode string `json:"gift_card_code,omitempty"`
 }
 
 // PosTicketInput représente le payload envoyé par le frontend POS.
@@ -291,6 +295,36 @@ func RegisterPosRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 					totalPaid, totals.TotalTTC), nil)
 		}
 
+		// 6 bis) Les lignes payées par carte cadeau (09-cartes-cadeaux.md, §5.2).
+		// Le code est vérifié ici, AVANT toute écriture ; le solde l'est dans la
+		// transaction, au débit. Une carte ne rend pas de monnaie : la part
+		// payée par cartes ne dépasse pas le total.
+		var totalCartes float64
+		for i := range payments {
+			p := &payments[i]
+			if p.AccountingCategory != CategorieCarteCadeau && p.GiftCardCode == "" {
+				continue
+			}
+			if p.AccountingCategory != CategorieCarteCadeau {
+				return repondreRefusCarte(c, &giftcards.Erreur{
+					Code: "moyen_refuse", Message: "Un code de carte n'accompagne qu'un moyen « Carte cadeau ».",
+				})
+			}
+			code, err := giftcards.Normaliser(p.GiftCardCode)
+			if err != nil {
+				return repondreRefusCarte(c, &giftcards.Erreur{
+					Code: "code_invalide", Message: "Ce code n'est pas celui d'une carte cadeau.",
+				})
+			}
+			p.GiftCardCode = code
+			totalCartes = roundAmount(totalCartes + p.Amount)
+		}
+		if totalCartes > totals.TotalTTC+0.005 {
+			return repondreRefusCarte(c, &giftcards.Erreur{
+				Code: "montant_invalide", Message: "La part payée par carte cadeau dépasse le total du ticket.",
+			})
+		}
+
 		// Calculer la monnaie à rendre (sur la totalité des espèces)
 		var totalCashPaid float64
 		var totalCashReceived float64
@@ -322,169 +356,206 @@ func RegisterPosRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			}
 		}
 
-		// 8) Générer le numéro et le chaînage
-		fiscalYear := time.Now().Year()
-		ticketNumber, err := generateTicketNumber(dao, input.OwnerCompany, fiscalYear)
-		if err != nil {
-			return apis.NewApiError(500, "Erreur génération numéro", err)
-		}
-
-		previousHash, sequenceNumber := getTicketChainInfo(dao, input.OwnerCompany)
-
-		// 9) Créer le ticket
-		invoicesCol, err := dao.FindCollectionByNameOrId("invoices")
-		if err != nil {
-			return apis.NewApiError(500, "Collection invoices introuvable", err)
-		}
-
-		ticket := models.NewRecord(invoicesCol)
-
-		// Identification
-		ticket.Set("number", ticketNumber)
-		ticket.Set("invoice_type", "invoice")
-		ticket.Set("owner_company", input.OwnerCompany)
-		ticket.Set("customer", input.CustomerID)
-		ticket.Set("currency", "EUR")
-		ticket.Set("fiscal_year", fiscalYear)
-
-		// Dates
-		now := time.Now()
-		ticket.Set("date", now.Format("2006-01-02"))
-
-		// POS
-		ticket.Set("is_pos_ticket", true)
-		ticket.Set("cash_register", input.CashRegister)
-		ticket.Set("session", input.SessionID)
-
-		// Statut
-		ticket.Set("status", "validated")
-		ticket.Set("is_paid", true)
-		ticket.Set("paid_at", now.Format(time.RFC3339))
-
-		// Paiement - champs rétrocompat (mono)
-		ticket.Set("payment_method", mainMethodCode)
-		if mainMethodLabel != "" {
-			ticket.Set("payment_method_label", mainMethodLabel)
-		}
-
-		// ✅ Paiement - champ multipaiement (JSON array)
-		// Construire une représentation sérialisable
-		paymentsData := make([]map[string]any, len(payments))
-		for i, p := range payments {
-			paymentsData[i] = map[string]any{
-				"method_code":         p.MethodCode,
-				"method_label":        p.MethodLabel,
-				"accounting_category": p.AccountingCategory,
-				"amount":              p.Amount,
-			}
-			if p.AccountingCategory == "cash" {
-				received := p.AmountReceived
-				if received <= 0 {
-					received = p.Amount
-				}
-				paymentsData[i]["amount_received"] = received
-			}
-		}
-		ticket.Set("payments", paymentsData)
-
-		// Items et totaux
-		ticket.Set("items", processedItems)
-		ticket.Set("total_ht", totals.TotalHT)
-		ticket.Set("total_tva", totals.TotalTVA)
-		ticket.Set("total_ttc", totals.TotalTTC)
-		ticket.Set("vat_breakdown", totals.VATBreakdown)
-
-		// Remises
-		if totals.LineDiscountsTotalTTC > 0 {
-			ticket.Set("line_discounts_total_ttc", totals.LineDiscountsTotalTTC)
-		}
-		if totals.CartDiscountTTC > 0 {
-			ticket.Set("cart_discount_mode", input.CartDiscountMode)
-			ticket.Set("cart_discount_value", input.CartDiscountValue)
-			ticket.Set("cart_discount_ttc", totals.CartDiscountTTC)
-		}
-
-		// Chaînage NF525
-		ticket.Set("previous_hash", previousHash)
-		ticket.Set("sequence_number", sequenceNumber)
-		ticket.Set("is_locked", true)
-
-		// Remboursement
-		ticket.Set("remaining_amount", totals.TotalTTC)
-		ticket.Set("credit_notes_total", 0)
-		ticket.Set("has_credit_note", false)
-
-		// Vendeur
+		// 8 à 10) Une seule transaction : numéro, chaînage, ticket, débit des
+		// cartes cadeaux et mouvements espèces. Une carte refusée annule le
+		// ticket — comme un journal refusé annule un mouvement de stock. Avant
+		// le 8 décembre 2026, le ticket s'écrivait seul, hors transaction.
+		var ticket, lastCashMovement *models.Record
+		var ticketNumber string
+		utilisateurID := ""
 		if info.AuthRecord != nil {
-			ticket.Set("sold_by", info.AuthRecord.Id)
-			// cashier_id = utilisateur actif au moment de la vente (JWT),
-			// distinct de session.opened_by qui est le responsable de caisse.
-			ticket.Set("cashier_id", info.AuthRecord.Id)
+			utilisateurID = info.AuthRecord.Id
 		}
+		txErr := app.Dao().RunInTransaction(func(dao *daos.Dao) error {
 
-		// Hash
-		hashValue := hash.ComputeDocumentHash(ticket)
-		ticket.Set("hash", hashValue)
-		ticket.Set("_skip_hook_processing", true)
+			// 8) Générer le numéro et le chaînage
+			fiscalYear := time.Now().Year()
+			var err error
+			ticketNumber, err = generateTicketNumber(dao, input.OwnerCompany, fiscalYear)
+			if err != nil {
+				return apis.NewApiError(500, "Erreur génération numéro", err)
+			}
 
-		if err := dao.SaveRecord(ticket); err != nil {
-			return apis.NewApiError(500, "Erreur création ticket", err)
+			previousHash, sequenceNumber := getTicketChainInfo(dao, input.OwnerCompany)
+
+			// 9) Créer le ticket
+			invoicesCol, err := dao.FindCollectionByNameOrId("invoices")
+			if err != nil {
+				return apis.NewApiError(500, "Collection invoices introuvable", err)
+			}
+
+			ticket = models.NewRecord(invoicesCol)
+
+			// Identification
+			ticket.Set("number", ticketNumber)
+			ticket.Set("invoice_type", "invoice")
+			ticket.Set("owner_company", input.OwnerCompany)
+			ticket.Set("customer", input.CustomerID)
+			ticket.Set("currency", "EUR")
+			ticket.Set("fiscal_year", fiscalYear)
+
+			// Dates
+			now := time.Now()
+			ticket.Set("date", now.Format("2006-01-02"))
+
+			// POS
+			ticket.Set("is_pos_ticket", true)
+			ticket.Set("cash_register", input.CashRegister)
+			ticket.Set("session", input.SessionID)
+
+			// Statut
+			ticket.Set("status", "validated")
+			ticket.Set("is_paid", true)
+			ticket.Set("paid_at", now.Format(time.RFC3339))
+
+			// Paiement - champs rétrocompat (mono)
+			ticket.Set("payment_method", mainMethodCode)
+			if mainMethodLabel != "" {
+				ticket.Set("payment_method_label", mainMethodLabel)
+			}
+
+			// ✅ Paiement - champ multipaiement (JSON array)
+			// Construire une représentation sérialisable
+			paymentsData := make([]map[string]any, len(payments))
+			for i, p := range payments {
+				paymentsData[i] = map[string]any{
+					"method_code":         p.MethodCode,
+					"method_label":        p.MethodLabel,
+					"accounting_category": p.AccountingCategory,
+					"amount":              p.Amount,
+				}
+				if p.AccountingCategory == "cash" {
+					received := p.AmountReceived
+					if received <= 0 {
+						received = p.Amount
+					}
+					paymentsData[i]["amount_received"] = received
+				}
+				if p.GiftCardCode != "" {
+					paymentsData[i]["gift_card_code"] = p.GiftCardCode
+				}
+			}
+			ticket.Set("payments", paymentsData)
+
+			// Items et totaux
+			ticket.Set("items", processedItems)
+			ticket.Set("total_ht", totals.TotalHT)
+			ticket.Set("total_tva", totals.TotalTVA)
+			ticket.Set("total_ttc", totals.TotalTTC)
+			ticket.Set("vat_breakdown", totals.VATBreakdown)
+
+			// Remises
+			if totals.LineDiscountsTotalTTC > 0 {
+				ticket.Set("line_discounts_total_ttc", totals.LineDiscountsTotalTTC)
+			}
+			if totals.CartDiscountTTC > 0 {
+				ticket.Set("cart_discount_mode", input.CartDiscountMode)
+				ticket.Set("cart_discount_value", input.CartDiscountValue)
+				ticket.Set("cart_discount_ttc", totals.CartDiscountTTC)
+			}
+
+			// Chaînage NF525
+			ticket.Set("previous_hash", previousHash)
+			ticket.Set("sequence_number", sequenceNumber)
+			ticket.Set("is_locked", true)
+
+			// Remboursement
+			ticket.Set("remaining_amount", totals.TotalTTC)
+			ticket.Set("credit_notes_total", 0)
+			ticket.Set("has_credit_note", false)
+
+			// Vendeur
+			if info.AuthRecord != nil {
+				ticket.Set("sold_by", info.AuthRecord.Id)
+				// cashier_id = utilisateur actif au moment de la vente (JWT),
+				// distinct de session.opened_by qui est le responsable de caisse.
+				ticket.Set("cashier_id", info.AuthRecord.Id)
+			}
+
+			// Hash
+			hashValue := hash.ComputeDocumentHash(ticket)
+			ticket.Set("hash", hashValue)
+			ticket.Set("_skip_hook_processing", true)
+
+			if err := dao.SaveRecord(ticket); err != nil {
+				return apis.NewApiError(500, "Erreur création ticket", err)
+			}
+
+			// 9 bis) Débiter les cartes cadeaux, dans la transaction du ticket.
+			for _, p := range payments {
+				if p.AccountingCategory != CategorieCarteCadeau {
+					continue
+				}
+				if _, err := giftcards.Debiter(dao, input.OwnerCompany, p.GiftCardCode, p.Amount,
+					ticket.Id, utilisateurID, jourCarte()); err != nil {
+					return err
+				}
+			}
+
+			// 10) Créer les mouvements de caisse (une entrée par ligne espèces)
+			cmCol, cmErr := dao.FindCollectionByNameOrId("cash_movements")
+
+			if cmErr == nil {
+				for i, p := range payments {
+					if p.AccountingCategory != "cash" {
+						continue
+					}
+
+					received := p.AmountReceived
+					if received <= 0 {
+						received = p.Amount
+					}
+
+					// Monnaie sur cette ligne espèces (seulement si c'est la dernière)
+					lineChange := 0.0
+					if i == len(payments)-1 {
+						lineChange = change
+					}
+
+					cm := models.NewRecord(cmCol)
+					cm.Set("owner_company", input.OwnerCompany)
+					cm.Set("session", input.SessionID)
+					cm.Set("movement_type", "cash_in")
+					cm.Set("amount", p.Amount)
+					cm.Set("reason", fmt.Sprintf("Vente ticket %s (%s)", ticketNumber, p.MethodLabel))
+					cm.Set("related_invoice", ticket.Id)
+
+					if info.AuthRecord != nil {
+						cm.Set("created_by", info.AuthRecord.Id)
+					}
+
+					cm.Set("meta", map[string]any{
+						"source":         "pos_ticket_sale",
+						"invoice_id":     ticket.Id,
+						"invoice_number": ticketNumber,
+						"method_code":    p.MethodCode,
+						"amount_paid":    received,
+						"change":         lineChange,
+						"is_multi":       len(payments) > 1,
+					})
+
+					if err := dao.SaveRecord(cm); err != nil {
+						log.Printf("⚠️ Erreur création cash_movement ligne %d: %v", i, err)
+					} else {
+						lastCashMovement = cm
+						log.Printf("✅ Mouvement caisse: %.2f€ cash_in (%s)", p.Amount, p.MethodLabel)
+					}
+				}
+			}
+			return nil
+		})
+		if txErr != nil {
+			if _, nomme := giftcards.EstErreur(txErr); nomme {
+				return repondreRefusCarte(c, txErr)
+			}
+			if _, api := txErr.(*apis.ApiError); api {
+				return txErr
+			}
+			return apis.NewApiError(500, "Erreur création ticket", txErr)
 		}
 
 		log.Printf("✅ Ticket %s créé: %.2f€ TTC | %d moyen(s) | session: %s",
 			ticketNumber, totals.TotalTTC, len(payments), input.SessionID)
-
-		// 10) Créer les mouvements de caisse (une entrée par ligne espèces)
-		var lastCashMovement *models.Record
-		cmCol, cmErr := dao.FindCollectionByNameOrId("cash_movements")
-
-		if cmErr == nil {
-			for i, p := range payments {
-				if p.AccountingCategory != "cash" {
-					continue
-				}
-
-				received := p.AmountReceived
-				if received <= 0 {
-					received = p.Amount
-				}
-
-				// Monnaie sur cette ligne espèces (seulement si c'est la dernière)
-				lineChange := 0.0
-				if i == len(payments)-1 {
-					lineChange = change
-				}
-
-				cm := models.NewRecord(cmCol)
-				cm.Set("owner_company", input.OwnerCompany)
-				cm.Set("session", input.SessionID)
-				cm.Set("movement_type", "cash_in")
-				cm.Set("amount", p.Amount)
-				cm.Set("reason", fmt.Sprintf("Vente ticket %s (%s)", ticketNumber, p.MethodLabel))
-				cm.Set("related_invoice", ticket.Id)
-
-				if info.AuthRecord != nil {
-					cm.Set("created_by", info.AuthRecord.Id)
-				}
-
-				cm.Set("meta", map[string]any{
-					"source":         "pos_ticket_sale",
-					"invoice_id":     ticket.Id,
-					"invoice_number": ticketNumber,
-					"method_code":    p.MethodCode,
-					"amount_paid":    received,
-					"change":         lineChange,
-					"is_multi":       len(payments) > 1,
-				})
-
-				if err := dao.SaveRecord(cm); err != nil {
-					log.Printf("⚠️ Erreur création cash_movement ligne %d: %v", i, err)
-				} else {
-					lastCashMovement = cm
-					log.Printf("✅ Mouvement caisse: %.2f€ cash_in (%s)", p.Amount, p.MethodLabel)
-				}
-			}
-		}
 
 		// 11) Retourner le résultat
 		return c.JSON(http.StatusCreated, PosTicketResult{

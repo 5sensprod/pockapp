@@ -1,0 +1,207 @@
+// backend/routes/gift_cards_routes_test.go
+// Gardien de bout en bout : vendre une carte, payer un ticket avec, et un
+// ticket que la carte refuse n'est PAS écrit (09-cartes-cadeaux.md, §5).
+package routes
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/labstack/echo/v5"
+	"github.com/pocketbase/pocketbase"
+	"github.com/pocketbase/pocketbase/apis"
+	pbmigrations "github.com/pocketbase/pocketbase/migrations"
+	"github.com/pocketbase/pocketbase/models"
+	"github.com/pocketbase/pocketbase/tokens"
+	"github.com/pocketbase/pocketbase/tools/migrate"
+
+	appmigrations "pocket-react/backend/migrations"
+)
+
+type bancCartes struct {
+	app     *pocketbase.PocketBase
+	routeur *echo.Echo
+	jeton   string
+	societe string
+	caisse  string
+	client  string
+}
+
+func nouveauBancCartes(t *testing.T) *bancCartes {
+	t.Helper()
+	app := pocketbase.NewWithConfig(pocketbase.Config{DefaultDataDir: t.TempDir()})
+	if err := app.Bootstrap(); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	t.Cleanup(func() { app.ResetBootstrapState() })
+	runner, err := migrate.NewRunner(app.DB(), pbmigrations.AppMigrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.Up(); err != nil {
+		t.Fatal(err)
+	}
+	// Le VRAI schéma : toutes les migrations du dépôt.
+	if err := appmigrations.RunMigrations(app); err != nil {
+		t.Fatalf("migrations: %v", err)
+	}
+
+	creer := func(collection string, champs map[string]any) *models.Record {
+		col, err := app.Dao().FindCollectionByNameOrId(collection)
+		if err != nil {
+			t.Fatalf("collection %s: %v", collection, err)
+		}
+		rec := models.NewRecord(col)
+		for k, v := range champs {
+			rec.Set(k, v)
+		}
+		if collection == "users" {
+			_ = rec.SetPassword("motdepasse-de-test")
+		}
+		if err := app.Dao().SaveRecord(rec); err != nil {
+			t.Fatalf("%s: %v", collection, err)
+		}
+		return rec
+	}
+
+	societe := creer("companies", map[string]any{"name": "Magasin"})
+	vendeur := creer("users", map[string]any{"email": "vendeur@test.local", "username": "vendeur", "role": "user"})
+	caisse := creer("cash_registers", map[string]any{"name": "Caisse 1", "owner_company": societe.Id, "is_active": true})
+	client := creer("customers", map[string]any{"name": "Client comptoir", "owner_company": societe.Id})
+
+	routeur, err := apis.InitApi(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RegisterPosRoutes(app, routeur)
+	RegisterGiftCardRoutes(app, routeur)
+
+	jeton, err := tokens.NewRecordAuthToken(app, vendeur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &bancCartes{app: app, routeur: routeur, jeton: jeton,
+		societe: societe.Id, caisse: caisse.Id, client: client.Id}
+}
+
+func (b *bancCartes) post(t *testing.T, chemin string, corps any) (int, map[string]any) {
+	t.Helper()
+	brut, _ := json.Marshal(corps)
+	req := httptest.NewRequest(http.MethodPost, chemin, strings.NewReader(string(brut)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", b.jeton)
+	rec := httptest.NewRecorder()
+	b.routeur.ServeHTTP(rec, req)
+	var rep map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &rep)
+	return rec.Code, rep
+}
+
+func (b *bancCartes) ticket(code string, total, parCarte float64) map[string]any {
+	paiements := []map[string]any{{
+		"method_code": "gift_card", "method_label": "Carte cadeau",
+		"accounting_category": "gift_card", "amount": parCarte, "gift_card_code": code,
+	}}
+	if total > parCarte {
+		paiements = append(paiements, map[string]any{
+			"method_code": "card", "method_label": "Carte bancaire",
+			"accounting_category": "card", "amount": total - parCarte,
+		})
+	}
+	return map[string]any{
+		"owner_company": b.societe, "cash_register": b.caisse, "customer_id": b.client,
+		"items":    []map[string]any{{"name": "Médiator", "quantity": 1, "unit_price_ttc": total, "tva_rate": 20}},
+		"payments": paiements,
+	}
+}
+
+func (b *bancCartes) compter(t *testing.T, filtre string) int {
+	t.Helper()
+	recs, err := b.app.Dao().FindRecordsByFilter("invoices", filtre, "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(recs)
+}
+
+func TestCarteCadeauDeBoutEnBout(t *testing.T) {
+	b := nouveauBancCartes(t)
+
+	// 1. Vendre une carte de 50 €, en espèces, 60 € reçus.
+	statut, rep := b.post(t, "/api/gift-cards/sell", map[string]any{
+		"owner_company": b.societe, "cash_register": b.caisse, "customer_id": b.client,
+		"amount": 50,
+		"payment": map[string]any{"method_code": "cash", "method_label": "Espèces",
+			"accounting_category": "cash", "amount_received": 60},
+	})
+	if statut != http.StatusCreated {
+		t.Fatalf("vente : %d %v", statut, rep)
+	}
+	carte := rep["card"].(map[string]any)
+	code := carte["code_affiche"].(string)
+	if carte["balance"].(float64) != 50 || rep["change"].(float64) != 10 {
+		t.Fatalf("vente : solde %v, monnaie %v", carte["balance"], rep["change"])
+	}
+	doc, err := b.app.Dao().FindRecordById("invoices", rep["document_id"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.GetString("invoice_type") != "gift_card_sale" || doc.GetBool("is_pos_ticket") ||
+		doc.GetFloat("total_ht") != 0 || doc.GetFloat("total_tva") != 0 || doc.GetString("hash") == "" {
+		t.Fatalf("document de vente mal formé : type %s, ticket %v, HT %v, TVA %v",
+			doc.GetString("invoice_type"), doc.GetBool("is_pos_ticket"), doc.GetFloat("total_ht"), doc.GetFloat("total_tva"))
+	}
+
+	// 2. Un ticket de 30 € payé entièrement par la carte.
+	if statut, rep := b.post(t, "/api/pos/ticket", b.ticket(code, 30, 30)); statut != http.StatusCreated {
+		t.Fatalf("ticket payé par carte : %d %v", statut, rep)
+	}
+
+	// 3. Un ticket de 40 € dont 25 € par la carte : il n'en reste que 20.
+	statut, rep = b.post(t, "/api/pos/ticket", b.ticket(code, 40, 25))
+	if statut != http.StatusConflict || rep["code"] != "solde_insuffisant" || rep["solde"].(float64) != 20 {
+		t.Fatalf("solde insuffisant attendu : %d %v", statut, rep)
+	}
+	if n := b.compter(t, "number ~ 'TIK-'"); n != 1 {
+		t.Fatalf("%d tickets écrits, attendu 1 : un ticket refusé par la carte a été gardé", n)
+	}
+
+	// 4. Un code faux est refusé avant toute écriture.
+	statut, rep = b.post(t, "/api/pos/ticket", b.ticket("AXE-0000-0000-0000-1", 10, 10))
+	if statut != http.StatusBadRequest || rep["code"] != "code_invalide" {
+		t.Fatalf("code invalide attendu : %d %v", statut, rep)
+	}
+
+	// 5. Une carte ne rend pas de monnaie.
+	statut, rep = b.post(t, "/api/pos/ticket", b.ticket(code, 10, 15))
+	if statut != http.StatusBadRequest || rep["code"] != "montant_invalide" {
+		t.Fatalf("dépassement par carte attendu refusé : %d %v", statut, rep)
+	}
+
+	// 6. Le solde relu, et le journal qui le justifie.
+	final, err := b.app.Dao().FindFirstRecordByData("gift_cards", "id", carte["id"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if final.GetFloat("balance") != 20 {
+		t.Fatalf("solde final %.2f, attendu 20", final.GetFloat("balance"))
+	}
+	mvts, _ := b.app.Dao().FindRecordsByFilter("gift_card_movements", "gift_card = {:c}", "", 0, 0,
+		map[string]any{"c": final.Id})
+	if len(mvts) != 2 {
+		t.Fatalf("%d mouvements, attendu 2 (émission, utilisation)", len(mvts))
+	}
+
+	// 7. Une carte ne se paie pas avec une carte.
+	statut, rep = b.post(t, "/api/gift-cards/sell", map[string]any{
+		"owner_company": b.societe, "cash_register": b.caisse, "customer_id": b.client, "amount": 20,
+		"payment": map[string]any{"method_code": "gift_card", "method_label": "Carte cadeau",
+			"accounting_category": "gift_card", "gift_card_code": code},
+	})
+	if statut != http.StatusBadRequest || rep["code"] != "moyen_refuse" {
+		t.Fatalf("carte payée par carte : %d %v", statut, rep)
+	}
+}

@@ -687,6 +687,19 @@ pnpm typegen          # types TS depuis le schéma PocketBase (serveur démarré
   image part en « [object Object] », la boucle `FormData` traitant tout tableau
   comme une relation multiple. Gardiens : `web-links.test.ts`, `catalog-export.test.ts`,
   `catalog-fields.test.ts` et `server/tests/web-links-test.php`.
+- **Le solde d'une carte cadeau ne s'écrit qu'en Go** (8 décembre 2026,
+  [`09-cartes-cadeaux.md`](frontend/modules/cash/PocketCash-docs/09-cartes-cadeaux.md)).
+  `gift_cards` et `gift_card_movements` n'ont AUCUNE règle d'écriture par
+  l'API ; tout passe par `backend/giftcards` (`ecrire`, seul point d'écriture :
+  la carte ET son mouvement), dans une transaction tenue par l'appelant. Le
+  débit n'a pas de route à lui : il vit dans `POST /api/pos/ticket`, **qui est
+  en transaction depuis cette date** — une carte refusée annule le ticket.
+  C'est la CATÉGORIE `gift_card` d'un moyen qui fait débiter, jamais son
+  libellé. Une carte est un **bon à usages multiples** : sa vente est un
+  document `gift_card_sale` sans HT ni TVA, et ⚠️ **le Z ne la lit pas encore**
+  (`is_pos_ticket = false` en attendant le contrat 9) — pas de mise en
+  production avant. Gardiens : `backend/giftcards/cartes_test.go`,
+  `backend/routes/gift_cards_routes_test.go`.
 - **Il n'y a plus d'interrupteur « Suivi du stock »** (24 septembre 2026).
   `manage_stock` n'avait aucun lecteur ; `type = service` dit déjà qu'un article
   n'a pas de stock, et **`/api/stock/adjust` n'applique ni ne journalise aucun

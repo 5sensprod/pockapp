@@ -24,6 +24,14 @@ import { AlertCircle, Check, Plus, Settings, X } from 'lucide-react'
 // frontend/modules/cash/components/payment-methods/PaymentMethodsManager.tsx
 import * as React from 'react'
 
+type CategorieComptable =
+	| 'cash'
+	| 'card'
+	| 'check'
+	| 'transfer'
+	| 'other'
+	| 'gift_card'
+
 interface PaymentMethod {
 	id: string
 	company: string
@@ -31,7 +39,7 @@ interface PaymentMethod {
 	name: string
 	description: string
 	type: 'default' | 'custom'
-	accounting_category: 'cash' | 'card' | 'check' | 'transfer' | 'other'
+	accounting_category: CategorieComptable
 	enabled: boolean
 	requires_session: boolean
 	icon: string
@@ -67,7 +75,7 @@ export function PaymentMethodsManager({
 		code: string
 		name: string
 		description: string
-		accounting_category: 'cash' | 'card' | 'check' | 'transfer' | 'other'
+		accounting_category: CategorieComptable
 		enabled: boolean
 		requires_session: boolean
 		icon: string
@@ -349,12 +357,7 @@ export function PaymentMethodsManager({
 										onValueChange={(value) =>
 											setFormData({
 												...formData,
-												accounting_category: value as
-													| 'cash'
-													| 'card'
-													| 'check'
-													| 'transfer'
-													| 'other',
+												accounting_category: value as CategorieComptable,
 											})
 										}
 									>
@@ -367,6 +370,9 @@ export function PaymentMethodsManager({
 											<SelectItem value='check'>Chèque</SelectItem>
 											<SelectItem value='transfer'>Virement</SelectItem>
 											<SelectItem value='other'>Autre</SelectItem>
+											{/* Débite une vraie carte : la caisse demande son code
+											    et vérifie le solde (09-cartes-cadeaux.md, §5.2). */}
+											<SelectItem value='gift_card'>Carte cadeau</SelectItem>
 										</SelectContent>
 									</Select>
 								</div>
@@ -427,7 +433,10 @@ export function PaymentMethodsManager({
 							<div className='text-xs text-blue-900'>
 								<p className='font-medium'>Exemples de moyens customs :</p>
 								<ul className='mt-1 list-disc list-inside space-y-0.5'>
-									<li>Carte cadeau / Avoir magasin</li>
+									<li>
+										Carte cadeau (catégorie « Carte cadeau » : code et solde
+										vérifiés)
+									</li>
 									<li>Pass Culture (jeunes 18 ans)</li>
 									<li>Chorus (administration publique)</li>
 									<li>Titre restaurant</li>

@@ -1,6 +1,13 @@
 // frontend/modules/cash/CashTerminalPage.tsx
 import { useParams } from '@tanstack/react-router'
-import { Loader2, Monitor, Package, ShoppingCart, Vault } from 'lucide-react'
+import {
+	Gift,
+	Loader2,
+	Monitor,
+	Package,
+	ShoppingCart,
+	Vault,
+} from 'lucide-react'
 import * as React from 'react'
 import { toast } from 'sonner'
 
@@ -33,6 +40,7 @@ import { useAuth } from '@/modules/auth/AuthProvider'
 import { CreateProductDialog } from '@/modules/cash/CreateProductDialog'
 import { CashModuleShell } from './CashModuleShell'
 import { OpenSessionDialog } from './components/sessions/OpenSessionDialog'
+import { VendreCarteCadeauDialog } from './components/terminal/gift-card/VendreCarteCadeauDialog'
 
 import { useOpenCashDrawerMutation } from '@/lib/pos/printerQueries'
 import {
@@ -120,6 +128,8 @@ export function CashTerminalPage() {
 	const { data: fondsDuJour } = useFondsDuJour(activeCompanyId ?? undefined)
 	const openSession = useOpenCashSession()
 	const [showOuvertureDialog, setShowOuvertureDialog] = React.useState(false)
+	// Vente d'une carte cadeau : hors panier, hors ticket (09-cartes-cadeaux.md).
+	const [showVenteCarte, setShowVenteCarte] = React.useState(false)
 
 	const dernierZ = zReports?.[0] ?? null
 
@@ -801,6 +811,21 @@ export function CashTerminalPage() {
 				<span className='h-2 w-2 rounded-full bg-emerald-500 shrink-0' />
 				<span className='hidden tablet:inline'>Catalogue local</span>
 			</div>
+			<Button
+				variant='outline'
+				size='sm'
+				onClick={() => setShowVenteCarte(true)}
+				title='Vendre une carte cadeau'
+			>
+				<Gift className='h-4 w-4 tablet:mr-1.5' />
+				<span className='hidden tablet:inline'>Carte cadeau</span>
+			</Button>
+			<VendreCarteCadeauDialog
+				open={showVenteCarte}
+				onOpenChange={setShowVenteCarte}
+				cashRegisterId={cashRegisterId}
+				sessionId={activeSession?.id}
+			/>
 			<TerminalDrawerButton />
 		</div>
 	)

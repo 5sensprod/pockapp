@@ -20,7 +20,18 @@ export interface PaymentMethod {
 	name: string
 	description?: string
 	type: 'default' | 'custom'
-	accounting_category: 'cash' | 'card' | 'check' | 'transfer' | 'other'
+	/**
+	 * `gift_card` : le moyen débite une VRAIE carte cadeau, désignée par son
+	 * code — 09-cartes-cadeaux.md, §5.2. C'est la catégorie, pas le libellé,
+	 * qui le décide.
+	 */
+	accounting_category:
+		| 'cash'
+		| 'card'
+		| 'check'
+		| 'transfer'
+		| 'other'
+		| 'gift_card'
 	enabled: boolean
 	requires_session: boolean
 	icon?: string
@@ -39,6 +50,9 @@ export interface PaymentMethod {
 export interface PaymentEntry {
 	method: PaymentMethod
 	amount: number
+	/** Carte débitée, pour un moyen `gift_card` — forme stockée et imprimée. */
+	giftCardCode?: string
+	giftCardLabel?: string
 }
 
 /**
@@ -51,6 +65,8 @@ export interface PosPaymentInput {
 	amount: number
 	/** Montant reçu en espèces — seulement si accounting_category === 'cash' */
 	amount_received?: number
+	/** Code de la carte débitée — seulement si accounting_category === 'gift_card' */
+	gift_card_code?: string
 }
 
 /**
@@ -67,6 +83,7 @@ export function paymentEntriesToApiPayload(
 		...(entry.method.accounting_category === 'cash'
 			? { amount_received: entry.amount }
 			: {}),
+		...(entry.giftCardCode ? { gift_card_code: entry.giftCardCode } : {}),
 	}))
 }
 

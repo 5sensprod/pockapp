@@ -1,7 +1,8 @@
 # Cartes cadeaux — conception (8 décembre 2026)
 
-**Statut : proposition, rien n'est codé.** Ce document attend l'arbitrage du
-propriétaire sur les décisions du §9, et l'avis du comptable sur le §2. Ce qui
+**Statut : lot 1 codé en local le 8 décembre 2026, SANS le Z v9** (§11). Les
+décisions D3 à D9 du §9 sont appliquées telles que proposées ; D1 et D2
+attendent l'avis du comptable. Ce qui
 est **lu dans le code** porte son chemin et sa ligne ; ce qui relève du droit
 est **rapporté** (connaissance générale, non vérifiée sur un texte) et annoncé
 comme tel.
@@ -318,3 +319,48 @@ déclenché sans geste du vendeur — les envois actuels sont tous manuels.
 
 Le lot 1 ferme à lui seul le trou du §1 : aujourd'hui, un paiement « Carte
 cadeau » n'est contrôlé par rien.
+
+---
+
+## 11. État du lot 1 (8 décembre 2026)
+
+**Fait, en local :**
+
+| Pièce | Où |
+|---|---|
+| Collections, `gift_card_sale`, catégorie `gift_card` | `backend/migrations/gift_cards.go` (rang 30 de `RunMigrations`) |
+| Code, solde, refus nommés | `backend/giftcards/` — `code.go`, `cartes.go` |
+| Routes `lookup`, `sell`, `import`, `cancel`, `adjust`, `extend` | `backend/routes/gift_cards_routes.go` |
+| Débit dans la transaction du ticket | `backend/routes/pos_routes.go`, étapes 6 bis et 9 bis |
+| Code et solde dans le dialogue de paiement | `PaymentDialog.tsx` (terminal seulement) |
+| Bouton « Carte cadeau » et vente | `terminal/gift-card/VendreCarteCadeauDialog.tsx` |
+| Catégorie « Carte cadeau » d'un moyen | `PaymentMethodsManager.tsx` |
+
+Gardiens : `backend/giftcards/cartes_test.go` (code, bornes, refus, 20 débits
+concurrents sur une carte), `backend/routes/gift_cards_routes_test.go` (vente,
+ticket payé par carte, **ticket refusé non écrit**, code faux, carte sans
+monnaie, carte payée par carte) — ce dernier joue TOUTES les migrations du
+dépôt.
+
+**Écarts au texte du §5 :**
+
+1. **Le document `gift_card_sale` porte `is_pos_ticket = false`** en attendant
+   le Z v9. Le Z range tout ticket de session en ligne 1 sans condition
+   (`cash_reports.go`, boucle des sessions) : en `true`, une carte vendue y
+   serait comptée comme du chiffre d'affaires. En `false`, toutes les requêtes
+   du Z, du X et du journal l'ignorent (elles filtrent `invoice_type`). **Tant
+   que le v9 n'est pas écrit, l'argent d'une carte vendue n'apparaît dans
+   aucun Z : pas de mise en production avant.**
+2. **Aucun moyen existant n'est requalifié.** Le moyen « Carte cadeau » d'une
+   entreprise reste en `other` jusqu'à ce qu'un administrateur choisisse la
+   catégorie « Carte cadeau » — ce qui rend le code obligatoire. Les cartes
+   papier en circulation doivent d'abord être reprises (`POST
+   /api/gift-cards/import`, D6), sinon elles ne pourront plus payer.
+3. Le règlement d'une facture hors caisse ne propose pas les moyens
+   `gift_card` (`PaymentDialogContent`) : il ne sait pas débiter une carte.
+4. Pas encore de recrédit sur avoir : `Recrediter` existe, `POST
+   /api/pos/refund` ne l'appelle pas. Un avoir sur un ticket payé par carte
+   doit être traité à la main (ajustement admin) jusque-là.
+
+**Reste au lot 1 :** le Z v9 (§5.3, attend D2), le recrédit sur avoir, et
+l'écran de reprise des cartes papier (la route existe, pas l'écran).

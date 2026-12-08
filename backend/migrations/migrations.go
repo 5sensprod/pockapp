@@ -184,6 +184,12 @@ func RunMigrations(app *pocketbase.PocketBase) error {
 		// recrée `products`, et après AddNameSortToProducts : la marque et les
 		// catégories sont cherchées sur leur `name_sort`.
 		AddSearchTextToProducts,
+
+		// 30. Cartes cadeaux (PocketCash-docs/09-cartes-cadeaux.md) : les deux
+		// collections, puis les deux valeurs de select. Après invoices,
+		// customers, users et payment_methods, qu'elles désignent.
+		EnsureGiftCardsCollections,
+		AddGiftCardSelectValues,
 	}
 
 	for _, migrate := range migrations {

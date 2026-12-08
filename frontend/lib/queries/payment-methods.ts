@@ -9,7 +9,13 @@ export interface PaymentMethod {
 	name: string
 	description: string
 	type: 'default' | 'custom'
-	accounting_category: 'cash' | 'card' | 'check' | 'transfer' | 'other'
+	accounting_category:
+		| 'cash'
+		| 'card'
+		| 'check'
+		| 'transfer'
+		| 'other'
+		| 'gift_card'
 	enabled: boolean
 	requires_session: boolean
 	icon: string
@@ -24,7 +30,13 @@ interface PaymentMethodInput {
 	code: string
 	name: string
 	description?: string
-	accounting_category: 'cash' | 'card' | 'check' | 'transfer' | 'other'
+	accounting_category:
+		| 'cash'
+		| 'card'
+		| 'check'
+		| 'transfer'
+		| 'other'
+		| 'gift_card'
 	enabled: boolean
 	requires_session: boolean
 	icon?: string

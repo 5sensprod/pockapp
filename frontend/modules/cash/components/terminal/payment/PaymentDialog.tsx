@@ -13,7 +13,14 @@ import {
 import { Input } from '@/components/ui/input'
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider'
 import { useHasAnyOpenCashSession } from '@/lib/queries/cash'
+import {
+	type CarteCadeau,
+	dateCarte,
+	lireCarteCadeau,
+	refusCarte,
+} from '@/lib/queries/gift-cards'
 import { usePaymentMethods } from '@/lib/queries/payment-methods'
+import { usePocketBase } from '@/lib/use-pocketbase'
 import {
 	AlertTriangle,
 	ArrowRightLeft,
@@ -77,6 +84,20 @@ export function PaymentDialog({
 	// Montant pour la ligne en cours de saisie
 	const [pendingAmount, setPendingAmount] = React.useState<string>('')
 
+	// Carte cadeau de la ligne en cours (09-cartes-cadeaux.md, §5.2) : le code
+	// est lu par le serveur, qui rend solde et échéance. Le débit, lui, n'a
+	// lieu qu'à l'enregistrement du ticket.
+	const pb = usePocketBase()
+	const [codeCarte, setCodeCarte] = React.useState('')
+	const [carte, setCarte] = React.useState<CarteCadeau | null>(null)
+	const [erreurCarte, setErreurCarte] = React.useState<string | null>(null)
+	const [lectureCarte, setLectureCarte] = React.useState(false)
+	const oublierCarte = () => {
+		setCodeCarte('')
+		setCarte(null)
+		setErreurCarte(null)
+	}
+
 	const enabledMethods =
 		paymentMethods
 			?.filter((m) => m.enabled)
@@ -86,8 +107,40 @@ export function PaymentDialog({
 	const paidSoFar = round2(paymentEntries.reduce((sum, e) => sum + e.amount, 0))
 	const remaining = round2(totalTtc - paidSoFar)
 
+	const pendingIsGift = pendingMethod?.accounting_category === 'gift_card'
+
+	const verifierCarte = async () => {
+		if (!activeCompanyId || codeCarte.trim() === '') return
+		setLectureCarte(true)
+		setErreurCarte(null)
+		setCarte(null)
+		try {
+			const lue = await lireCarteCadeau(pb, activeCompanyId, codeCarte)
+			if (lue.status !== 'active' || lue.balance <= 0) {
+				setErreurCarte(
+					lue.status === 'expiree'
+						? `Carte expirée le ${dateCarte(lue.expires_on)}.`
+						: lue.status === 'annulee'
+							? 'Cette carte a été annulée.'
+							: 'Cette carte est épuisée.',
+				)
+				return
+			}
+			setCarte(lue)
+			const aPayer = remaining > 0 ? remaining : totalTtc
+			setPendingAmount(Math.min(lue.balance, aPayer).toFixed(2))
+		} catch (err) {
+			setErreurCarte(
+				refusCarte(err)?.message ?? 'Lecture de la carte impossible.',
+			)
+		} finally {
+			setLectureCarte(false)
+		}
+	}
+
 	// Quand on sélectionne un moyen, pré-remplir le montant restant
 	const handleSelectMethod = (m: PaymentMethod) => {
+		oublierCarte()
 		setPendingMethod(m)
 		// Pré-remplir avec le restant si aucun montant saisi
 		if (pendingAmount === '' || pendingAmount === '0') {
@@ -103,24 +156,35 @@ export function PaymentDialog({
 		}
 	}, [initialMethod, totalTtc, paymentEntries.length])
 
-	// Ajouter la ligne en cours à la liste
-	const handleAddEntry = () => {
-		if (!pendingMethod) return
-		const amount = round2(Number.parseFloat(pendingAmount) || 0)
-		if (amount <= 0) return
-
-		onPaymentEntriesChange([
-			...paymentEntries,
-			{
+	// La ligne en cours, telle qu'elle partira. Une ligne carte cadeau n'existe
+	// qu'avec une carte LUE et un montant dans son solde.
+	const ligneEnCours = (amount: number): PaymentEntry | null => {
+		if (!pendingMethod || amount <= 0) return null
+		if (pendingIsGift) {
+			if (!carte || amount > carte.balance + 0.005) return null
+			return {
 				method: pendingMethod,
 				amount,
-			},
-		])
+				giftCardCode: carte.code,
+				giftCardLabel: carte.code_affiche,
+			}
+		}
+		return { method: pendingMethod, amount }
+	}
+
+	// Ajouter la ligne en cours à la liste
+	const handleAddEntry = () => {
+		const amount = round2(Number.parseFloat(pendingAmount) || 0)
+		const ligne = ligneEnCours(amount)
+		if (!ligne) return
+
+		onPaymentEntriesChange([...paymentEntries, ligne])
 
 		// Préparer la prochaine ligne : montant restant
 		const newRemaining = round2(remaining - amount)
 		setPendingAmount(newRemaining > 0 ? newRemaining.toFixed(2) : '')
 		setPendingMethod(null)
+		oublierCarte()
 	}
 
 	// Supprimer une ligne validée
@@ -156,20 +220,26 @@ export function PaymentDialog({
 	const totalIfConfirmed = round2(
 		paidSoFar + (pendingMethod && pendingAmountNum > 0 ? pendingAmountNum : 0),
 	)
+	// Une carte ne rend pas de monnaie : sa ligne ne dépasse pas le reste dû.
+	const carteDepasse =
+		pendingIsGift && pendingAmountNum > Math.max(remaining, 0) + 0.005
+	const ligneCarteInvalide =
+		pendingIsGift &&
+		pendingAmountNum > 0 &&
+		(carteDepasse || ligneEnCours(pendingAmountNum) === null)
 	const canConfirm =
 		!isProcessing &&
+		!ligneCarteInvalide &&
 		(paymentEntries.length > 0 || pendingMethod !== null) &&
 		totalIfConfirmed >= totalTtc - 0.005
 
 	// Auto-valider la ligne en cours si elle couvre exactement le reste et qu'on confirme
 	const handleConfirm = async () => {
-		const finalEntries: PaymentEntry[] =
-			pendingMethod && pendingAmountNum > 0
-				? [
-						...paymentEntries,
-						{ method: pendingMethod, amount: pendingAmountNum },
-					]
-				: [...paymentEntries]
+		if (!canConfirm) return
+		const enCours = ligneEnCours(pendingAmountNum)
+		const finalEntries: PaymentEntry[] = enCours
+			? [...paymentEntries, enCours]
+			: [...paymentEntries]
 		onPaymentEntriesChange(finalEntries)
 		await onConfirm(finalEntries)
 	}
@@ -213,6 +283,11 @@ export function PaymentDialog({
 										</div>
 										<span className='flex-1 text-sm font-medium'>
 											{entry.method.name}
+											{entry.giftCardLabel && (
+												<span className='ml-2 font-mono text-xs text-muted-foreground'>
+													{entry.giftCardLabel}
+												</span>
+											)}
 										</span>
 										<span className='text-sm font-semibold tabular-nums'>
 											{entry.amount.toFixed(2)} €
@@ -313,8 +388,77 @@ export function PaymentDialog({
 								</div>
 							)}
 
+							{/* Carte cadeau : le code d'abord, le montant ensuite */}
+							{pendingIsGift && (
+								<div className='space-y-1.5'>
+									<div className='flex gap-2'>
+										<Input
+											autoFocus
+											value={codeCarte}
+											onChange={(e) => {
+												setCodeCarte(e.target.value)
+												setCarte(null)
+												setErreurCarte(null)
+											}}
+											onKeyDown={(e) => {
+												if (e.key === 'Enter') {
+													e.preventDefault()
+													void verifierCarte()
+												}
+											}}
+											className='h-12 flex-1 font-mono uppercase'
+											placeholder='Scanner ou saisir le code de la carte'
+										/>
+										<Button
+											type='button'
+											variant='outline'
+											className='h-12'
+											onClick={() => void verifierCarte()}
+											disabled={lectureCarte || codeCarte.trim() === ''}
+										>
+											{lectureCarte ? (
+												<Loader2 className='h-4 w-4 animate-spin' />
+											) : (
+												'Vérifier'
+											)}
+										</Button>
+									</div>
+									{carte && (
+										<div className='flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm'>
+											<span className='font-mono text-xs'>
+												{carte.code_affiche}
+											</span>
+											<span>
+												Solde{' '}
+												<span className='font-semibold tabular-nums'>
+													{carte.balance.toFixed(2)} €
+												</span>
+												<span className='text-muted-foreground'>
+													{' '}
+													· jusqu'au {dateCarte(carte.expires_on)}
+												</span>
+											</span>
+										</div>
+									)}
+									{erreurCarte && (
+										<p className='text-sm text-destructive'>{erreurCarte}</p>
+									)}
+									{carte && pendingAmountNum > carte.balance + 0.005 && (
+										<p className='text-sm text-destructive'>
+											Le montant dépasse le solde de la carte.
+										</p>
+									)}
+									{carteDepasse && (
+										<p className='text-sm text-destructive'>
+											Une carte cadeau ne rend pas de monnaie : le montant ne
+											peut pas dépasser le reste à payer.
+										</p>
+									)}
+								</div>
+							)}
+
 							{/* Input montant pour la ligne en cours */}
-							{pendingMethod && (
+							{pendingMethod && (!pendingIsGift || carte) && (
 								<div className='space-y-2'>
 									<div className='flex gap-2'>
 										<Input
@@ -444,9 +588,12 @@ export function PaymentDialogContent({
 		React.useState<PaymentMethod | null>(initialMethod ?? null)
 	const [pendingAmount, setPendingAmount] = React.useState<string>('')
 
+	// Hors caisse, pas de carte cadeau : le règlement d'une facture ne sait pas
+	// encore débiter une carte (lot 1, 09-cartes-cadeaux.md). La proposer ici,
+	// ce serait rouvrir le paiement « carte cadeau » que rien ne contrôle.
 	const enabledMethods =
 		paymentMethods
-			?.filter((m) => m.enabled)
+			?.filter((m) => m.enabled && m.accounting_category !== 'gift_card')
 			.sort((a, b) => a.display_order - b.display_order) ?? []
 
 	const paidSoFar = round2(paymentEntries.reduce((sum, e) => sum + e.amount, 0))
