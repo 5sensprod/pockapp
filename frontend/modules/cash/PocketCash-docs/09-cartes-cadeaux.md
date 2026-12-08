@@ -1,0 +1,320 @@
+# Cartes cadeaux — conception (8 décembre 2026)
+
+**Statut : proposition, rien n'est codé.** Ce document attend l'arbitrage du
+propriétaire sur les décisions du §9, et l'avis du comptable sur le §2. Ce qui
+est **lu dans le code** porte son chemin et sa ligne ; ce qui relève du droit
+est **rapporté** (connaissance générale, non vérifiée sur un texte) et annoncé
+comme tel.
+
+---
+
+## 1. L'état réel, lu dans le code
+
+- « Carte cadeau » n'existe que comme **libellé d'un moyen de paiement
+  personnalisé** : collection `payment_methods`
+  (`backend/migrations/payment_methods_migration.go:6`, code d'exemple
+  `gift_card` à `:55`), catégorie comptable prise dans
+  `cash | card | check | transfer | other` (`:89-95`). L'écran de réglage le
+  cite en exemple (`PaymentMethodsManager.tsx:430`), le dialogue de paiement en
+  a l'icône (`PaymentDialog.tsx:23`).
+- **Aucun code, aucun solde, aucun contrôle.** Un ticket peut être payé « carte
+  cadeau » sans qu'aucune carte n'existe : le moyen est recopié tel quel dans
+  `payments[]` du ticket (`backend/routes/pos_routes.go:369-385`).
+- Le ticket est écrit par `POST /api/pos/ticket` par un `dao.SaveRecord` simple
+  (`pos_routes.go:430`), **hors transaction** ; les mouvements espèces suivent,
+  et une erreur sur eux est seulement journalisée (`:480-482`).
+- Le Z ventile l'encaissé par **libellé** de moyen (`libelleMoyenPaiement`,
+  `backend/reports/cash_reports.go:2184-2195`) : un paiement « Carte cadeau »
+  entre donc aujourd'hui dans `collected_ttc` et dans `collected_by_method`
+  comme de l'argent reçu ce jour-là. Voir §5.3 : ce n'en est pas.
+- `invoices.invoice_type` vaut `invoice`, `credit_note` à la création du schéma
+  (`backend/migrations/invoices.go:66-69`) ; `deposit` a été ajouté depuis.
+
+---
+
+## 2. Le cadre — RAPPORTÉ, à faire confirmer par le comptable
+
+Directive TVA « bons » (UE 2016/1065), appliquée en France depuis le
+1er janvier 2019 (CGI, art. 256 ter et suivants) :
+
+| | Bon à usage unique (BUU) | Bon à usages multiples (BUM) |
+|---|---|---|
+| Critère | Lieu et taux de TVA connus à l'émission | L'un des deux ne l'est pas |
+| TVA exigible | À la **vente** de la carte | À **l'utilisation** |
+| Vente de la carte | Chiffre d'affaires | **Pas du CA** : une dette envers le porteur |
+| Solde jamais utilisé | — | Profit à l'expiration, **sans TVA** |
+
+**Le magasin émet des BUM.** Partitions (livres, 5,5 %) et instruments (20 %)
+coexistent : la carte ne peut pas connaître son taux. Conséquences, toutes
+reprises dans la conception :
+
+1. vendre une carte n'est **pas** une vente — ni HT, ni TVA, jamais en ligne 1 ;
+2. l'utiliser est la vraie vente, au taux des articles achetés ;
+3. le reste d'une carte expirée est un produit comptable, hors TVA, hors Z.
+
+Autres points rapportés :
+
+- **Durée de validité** : pas de minimum légal à ma connaissance ; la date de
+  fin et les conditions doivent être portées à la connaissance de l'acheteur.
+  Un an est l'usage. À revérifier avant mise en service.
+- **Pas de monnaie électronique** : une carte utilisable dans le seul magasin
+  relève de l'exclusion « réseau limité », aucun agrément.
+- **E-mails** : relevé de solde et rappel d'échéance sont des messages liés au
+  service rendu, envoyables sans consentement marketing. L'adresse est demandée
+  pour cela et ne sert à rien d'autre.
+
+---
+
+## 3. Le modèle
+
+Une carte n'est **pas un produit** : `products` l'enverrait dans le stock, dans
+la TVA de la fiche et dans la ligne 1 du Z — exactement ce que le §2 interdit.
+
+### 3.1 `gift_cards`
+
+| Champ | Type | Note |
+|---|---|---|
+| `owner_company` | relation | comme tout document |
+| `code` | texte, **unique** | voir §3.3 |
+| `initial_amount` | nombre | TTC, figé à l'émission |
+| `balance` | nombre | **jamais écrit par le client** (§4) |
+| `issued_at` | date | jour du serveur, Paris (`backend/promo/jour.go`) |
+| `expires_on` | texte `AAAA-MM-JJ` | inclus ; défaut émission + 1 an − 1 jour |
+| `status` | select | `active`, `epuisee`, `expiree`, `annulee` |
+| `customer` | relation `customers` | facultatif — le bénéficiaire n'est pas toujours connu |
+| `buyer_email` | email | facultatif ; sans lui, aucun e-mail ne part |
+| `sale_document` | relation `invoices` | le document qui a encaissé la vente (§5.1) |
+| `reminder_sent_at` | date | rappel d'échéance envoyé (§7) |
+| `note` | texte | libre |
+
+`epuisee` se dérive de `balance = 0` et `expiree` de la date, mais ils sont
+**écrits** pour que la liste filtre sans recalcul — par la route et par la
+tâche d'expiration, jamais par l'écran.
+
+### 3.2 `gift_card_movements` — le journal, et la seule vérité
+
+| Champ | Note |
+|---|---|
+| `gift_card` | relation |
+| `kind` | `emission`, `utilisation`, `recredit` (avoir), `expiration`, `annulation`, `ajustement` (admin) |
+| `amount` | signé : `+` crédite, `−` débite |
+| `balance_after` | solde après le mouvement |
+| `invoice` | le ticket ou l'avoir concerné, s'il y en a un |
+| `created_by` | vendeur |
+
+Invariant gardé par un test : `balance` = somme des `amount` de la carte, et
+`balance_after` du dernier mouvement = `balance`. Un mouvement ne s'efface ni
+ne se modifie.
+
+### 3.3 Le code
+
+- **Aléatoire, jamais séquentiel** : un numéro qui se suit fait deviner les
+  cartes voisines, et une carte est au porteur.
+- 12 caractères en base 32 de Crockford (sans `I L O U`, 60 bits) plus un
+  caractère de contrôle, affiché `AXE-XXXX-XXXX-XXXX-C` ; la saisie ignore
+  tirets, espaces et casse, et corrige `O→0`, `I/L→1`.
+- Tiré par `crypto/rand` en Go, unicité vérifiée par l'index ; un code
+  ressaisi faux échoue au contrôle **avant** toute lecture de base.
+- QR code et code-barres (Code 128) portent la même chaîne, sans tirets.
+
+---
+
+## 4. Le chemin d'écriture — un seul, en Go
+
+Le solde suit la règle du stock (`CLAUDE.md`, « Le stock ne se lit ni ne
+s'écrit depuis le client ») et pour la même raison : deux postes débitant la
+même carte s'écraseraient.
+
+- **Aucune règle d'API ne permet d'écrire `gift_cards` ou
+  `gift_card_movements`** depuis le renderer : création, liste et lecture
+  restent ouvertes en lecture à une session, l'écriture passe par les routes.
+- `backend/giftcards/` porte la logique (`Emettre`, `Debiter`, `Recrediter`,
+  `Annuler`, `Expirer`), chaque fonction prenant un `dao` **déjà en
+  transaction** : c'est l'appelant qui tient la transaction.
+- Un débit relit la carte DANS la transaction et refuse, avec un code nommé :
+  `carte_inconnue`, `carte_expiree` (jour du serveur), `carte_annulee`,
+  `solde_insuffisant` (avec le solde dans la réponse).
+
+Routes locales (session) :
+
+| Route | Rôle |
+|---|---|
+| `GET /api/gift-cards/lookup?code=` | solde, échéance, statut — pour le dialogue de paiement. N'écrit rien |
+| `POST /api/gift-cards/sell` | vente d'une carte (§5.1) |
+| `POST /api/gift-cards/:id/cancel` | annulation (**admin**) — rend le solde à zéro par un mouvement |
+| `POST /api/gift-cards/:id/adjust` | ajustement signé avec motif obligatoire (**admin**) |
+| `POST /api/gift-cards/:id/extend` | prolongation de l'échéance (**admin**, décision D5) |
+
+---
+
+## 5. La caisse et le Z
+
+### 5.1 Vendre une carte
+
+Bouton « Vendre une carte cadeau » sur le terminal. Montant, moyen de paiement
+(espèces, CB, chèque — **jamais une autre carte cadeau**), e-mail et client
+facultatifs.
+
+`POST /api/gift-cards/sell` écrit, **dans une seule transaction** :
+
+1. un document `invoices` de type **`gift_card_sale`** (nouvelle valeur du
+   select, par une nouvelle migration), `is_pos_ticket = true`, rattaché à la
+   session du jour, **dans la chaîne de hachage** comme tout encaissement ;
+   une ligne unique « Carte cadeau AXE-…-C », `total_ht = 0`,
+   `total_tva = 0`, `total_ttc = montant` ;
+2. la carte (`status = active`, `balance = montant`) et son mouvement
+   `emission` ;
+3. le mouvement espèces s'il y a lieu (`CreateCashMovementIfEspeces`).
+
+Une carte ne se vend **pas dans le même ticket** qu'un article : le panier
+porterait du CA et une dette dans un seul document, et le classificateur du Z
+devrait couper un ticket en deux. Deux encaissements, deux documents.
+
+### 5.2 Payer avec une carte
+
+- Dans `PaymentDialog`, le moyen « Carte cadeau » ouvre un champ de code
+  (scanette ou clavier), appelle `lookup`, affiche solde et échéance, et
+  propose `min(solde, reste à payer)`. Le reste se règle par un autre moyen :
+  c'est le multipaiement existant (`payments[]`).
+- `PosPaymentEntry` gagne `gift_card_code` ; la catégorie comptable du moyen
+  devient **`gift_card`** (nouvelle valeur du select de
+  `payment_methods.accounting_category`). C'est la catégorie, pas le libellé,
+  qui déclenche le débit : un moyen renommé « Bon d'achat » reste une carte.
+- **`POST /api/pos/ticket` passe en transaction** : le ticket et le débit de
+  chaque ligne `gift_card` sont écrits ensemble — une carte refusée annule le
+  ticket, comme un journal refusé annule un mouvement de stock. C'est le
+  changement le plus sensible du chantier : la route est aujourd'hui sans
+  transaction (`pos_routes.go:430`), et elle écrit un document fiscal.
+- L'avoir d'un ticket payé par carte **recrédite la carte** (mouvement
+  `recredit`) pour la part payée par elle, même expirée entre-temps ; la
+  prolongation éventuelle est la décision D5.
+
+### 5.3 Le Z — nouveau contrat, `schema_version` 9
+
+Deux choses changent, et seulement deux :
+
+1. **Une cinquième ligne, « Cartes cadeaux vendues », en TTC seul**, comme les
+   lignes 2 à 4 et pour la même raison : sans HT, elle ne peut pas s'additionner
+   au chiffre d'affaires. `z_lignes.go` gagne `LigneCartesCadeaux` ; les
+   `gift_card_sale` y vont, et nulle part ailleurs. Leur annulation éventuelle
+   (avoir) y entre en déduction.
+2. **Un paiement par carte n'est pas un encaissement.** Le ticket reste
+   entièrement en ligne 1 (c'est du CA, au taux de ses articles), mais la part
+   réglée par carte sort de `collected_ttc` et de `collected_by_method`, et
+   s'affiche à part : **« Réglé par cartes cadeaux (encaissé lors de leur
+   vente) »**. Sans cela, l'argent d'une carte compterait deux fois dans
+   l'encaissé — le jour de la vente et le jour de l'utilisation.
+
+L'invariant de vérification devient : `ventilation de l'encaissé` +
+`réglé par cartes` = ce que les lignes 1 à 5 portent. Ce point se règle avec le
+comptable avant le code (D2).
+
+Le reste ne bouge pas : un seul chemin d'agrégation (`aggregateZ`, le
+classificateur partagé par X, Z, `z-repair` et le journal). **Les Z antérieurs
+ne sont pas rejoués** : aucun ne porte de `gift_card_sale`, et les paiements
+« Carte cadeau » déjà scellés se relisent sous leur version (même arbitrage que
+le contrat 8).
+
+### 5.4 Les cartes qui circulent déjà
+
+Le magasin a peut-être vendu des cartes papier, encaissées par un moyen
+quelconque. Elles ne sont dans aucune base. Une **reprise manuelle** (admin) :
+code imprimé neuf, montant restant, échéance d'origine, mouvement `emission`
+marqué « reprise » et **sans document d'encaissement** — l'argent a été reçu
+avant, il n'entre dans aucun Z. Décision D6.
+
+---
+
+## 6. La page `/connect/cartes-cadeaux`
+
+Dans le module `connect`, à côté de clients, factures, devis, commandes.
+
+- **Liste** : code, montant initial, solde, échéance, statut, client, date
+  d'émission ; filtres par statut et « expire dans 30 jours » ; recherche par
+  code (pliée comme la saisie) et par client.
+- **En tête** : encours total (somme des soldes actives) — c'est la dette du
+  magasin, le chiffre que le comptable demandera au bilan. Calculé **en Go**
+  (`GET /api/gift-cards/summary`), pas sommé côté React.
+- **Fiche** : mouvements avec leurs tickets cliquables, renvoi du relevé par
+  e-mail, impression, actions admin (annuler, ajuster, prolonger).
+- Temps réel : `gift_cards` s'ajoute à l'abonnement PocketBase pour qu'un
+  débit d'un autre poste se voie.
+
+---
+
+## 7. Impression
+
+La carte se tire depuis sa fiche et à la fin de la vente. Deux voies,
+décision D4 :
+
+- **A (recommandée pour le lot 2)** — un PDF au format de l'étiquette par
+  `@react-pdf/renderer`, comme le Z et le répertoire fournisseurs : QR,
+  Code 128, code lisible, montant, « valable jusqu'au … », conditions en une
+  ligne. Simple, ne touche pas PocketStick.
+- **B** — une source de données « carte » dans PocketStick, pour mettre en page
+  la carte avec l'éditeur. Plus riche, mais `stick` ne lie aujourd'hui que des
+  **produits** (`labels/utils/champsProduit.js`, résolution unique
+  `getProductField`) : ajouter une seconde nature d'objet lié est un chantier
+  de PocketStick à part entière.
+
+---
+
+## 8. Les e-mails — par le SMTP déjà en place
+
+Le dépôt envoie déjà des e-mails, lu dans le code : factures et avoirs
+(`backend/routes/invoices_email_routes.go:97-130`), devis, bons de commande et
+dépôts (`quotes_`, `orders_`, `consignment_email_routes.go`), tous par
+`pb.NewMailClient().Send(...)` — le SMTP de PocketBase, réglé par
+`GET/POST /api/settings/smtp` (`smtp_settings_routes.go`), expéditeur
+`Settings().Meta.SenderAddress`. **Les cartes passent par le même client**,
+sans nouveau service ni nouvelle clé. Ce serveur SMTP est une sortie réseau
+qui ne figure pas dans la liste de `CLAUDE.md` : l'y inscrire en même temps
+(point 14), en notant que les cartes y ajoutent un envoi **automatique**,
+déclenché sans geste du vendeur — les envois actuels sont tous manuels.
+
+- **Ce qui sort** : l'adresse de l'acheteur, le code **masqué**
+  (`AXE-••••-••••-1234-C` : un e-mail intercepté ne doit pas suffire à
+  dépenser la carte), le solde, l'échéance, le dernier mouvement, le nom du
+  magasin. Aucun article, aucun prix d'article.
+- **Quand** :
+  1. à la vente (récapitulatif) ;
+  2. après chaque utilisation ou recrédit (« décompte ») — **après** la
+     transaction, jamais dedans : un e-mail en échec n'annule pas une vente ;
+  3. un rappel quand l'échéance est à 30 jours et le solde > 0 — tâche Go
+     planifiée sur le modèle de `backend/promo/expiration.go`,
+     `reminder_sent_at` empêchant le doublon.
+- **La même tâche expire les cartes** : `status = expiree`, mouvement
+  `expiration` du solde restant (pour le comptable : le produit du §2).
+- Échec d'envoi (SMTP non configuré compris) : rejeu borné, état visible sur
+  la fiche, jamais bloquant.
+- Le gabarit HTML reprend celui des factures ; le relevé peut joindre la carte
+  en PDF (lot 2) comme la facture joint le sien.
+
+---
+
+## 9. Décisions à rendre
+
+| # | Question | Proposition |
+|---|---|---|
+| D1 | BUM pour toutes les cartes ? | **Oui** (§2) — à confirmer par le comptable |
+| D2 | Le Z v9 : ligne 5 + « réglé par cartes » hors encaissé (§5.3) | **Oui** — à confirmer par le comptable, qui doit relire un X d'essai |
+| D3 | Durée par défaut | 1 an, réglable par entreprise ; chaque carte garde la sienne |
+| D4 | Impression | Voie A au lot 2, B plus tard si besoin |
+| D5 | Prolonger une carte expirée | Admin seulement, motif obligatoire, mouvement journalisé |
+| D6 | Reprendre les cartes papier existantes | Saisie admin « reprise », hors Z |
+| D7 | Montants | Libres, minimum 5 €, maximum à fixer (proposition 500 €) |
+| D8 | Carte perdue | Annulation + réémission du solde sur un nouveau code, admin, si l'acheteur est identifié |
+| D9 | Rembourser une carte en argent | **Non**, sauf annulation le jour même par avoir du `gift_card_sale` |
+
+---
+
+## 10. Découpage
+
+| Lot | Contenu | Gardiens |
+|---|---|---|
+| **1** | Migrations (`gift_cards`, `gift_card_movements`, `gift_card_sale`, catégorie `gift_card`), `backend/giftcards/`, routes, vente et paiement en caisse, `/api/pos/ticket` en transaction, Z v9 | tests Go : débit concurrent, solde insuffisant, carte expirée au jour du serveur, ticket annulé si la carte refuse, invariant du journal ; `cash_reports_test.go` pour la ligne 5 et l'encaissé |
+| **2** | Page `/connect/cartes-cadeaux`, encours, fiche, impression PDF | test du résumé côté Go |
+| **3** | E-mails par le SMTP de PocketBase, rappel, expiration planifiée, point 14 de `CLAUDE.md` | test de la tâche (pas de doublon de rappel, carte expirée au bon jour) ; test du contenu (code masqué) |
+
+Le lot 1 ferme à lui seul le trou du §1 : aujourd'hui, un paiement « Carte
+cadeau » n'est contrôlé par rien.
