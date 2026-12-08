@@ -265,7 +265,10 @@ avait déjà la chaîne d'impression d'étiquettes produit (`render-product-labe
 → `POST /api/labels/print`, QL-600) : la carte l'emprunte telle quelle.
 `frontend/lib/labels/render-gift-card-label.ts` dessine **le code seul** —
 Code 128 (`AXE` + code) et code lisible — à coller sur une carte physique déjà
-imprimée (décision du propriétaire, même jour : ni valeur, ni date, ni QR) ; largeur du rouleau et marge
+imprimée (décision du propriétaire, même jour : ni valeur, ni date, ni QR) ;
+le code court dans la LONGUEUR du rouleau (45 mm), barres en travers de la
+largeur, et le serveur pose l'image à sa taille réelle
+(`backend/pos/gdi_image.go`) ; largeur du rouleau et marge
 d'entraînement demandées au pilote. Dialogue `ImprimerCarteDialog.tsx`, ouvert
 à la fin de la vente et depuis la fiche
 (« Réimprimer l'étiquette », carte active seulement). Pas de PocketStick.

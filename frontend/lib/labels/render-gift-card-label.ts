@@ -11,8 +11,14 @@
 // Ce qui est imprimé : LE CODE, et rien d'autre (décision du propriétaire,
 // 8 décembre 2026) — un code-barres Code 128 portant `AXE` + le code, et le
 // code lisible dessous. L'étiquette se colle sur une carte physique déjà
-// imprimée : valeur, date et magasin n'y figurent pas. Le solde et l'échéance
-// se lisent en caisse, au scan.
+// imprimée : valeur, date et magasin n'y figurent pas.
+//
+// LE SENS : le code court dans la LONGUEUR du rouleau, ses barres en travers
+// de la largeur (décision du propriétaire, même jour). C'est une étiqueteuse :
+// un code de 45 mm ne tient pas en travers d'un rouleau de 29 mm, il tient
+// dans sa longueur. Repère du canvas : X = largeur du rouleau, Y = sens du
+// déroulement — celui de l'étiquette produit. Le contenu y est dessiné d'un
+// quart de tour anti-horaire, et se lit du bas vers le haut.
 
 import JsBarcode from 'jsbarcode'
 
@@ -29,27 +35,39 @@ export type CarteAImprimer = {
 	magasin?: string
 }
 
-/** Largeur maximale du code-barres. Une carte physique fait 85,6 mm : le code
- *  ne prend pas toute la largeur du papier (A4 sur « Adobe PDF », 62 mm sur un
- *  rouleau large). 45 mm laissent ~0,22 mm par module à 16 caractères,
- *  au-dessus de ce qu'une scanette lit sans peine. */
-export const LARGEUR_CODE_MAX_MM = 45
+/** Longueur du code-barres, dans le sens du rouleau. 45 mm laissent ~0,22 mm
+ *  par module à 16 caractères, au-dessus de ce qu'une scanette lit sans
+ *  peine, et tiennent sur une carte de 85,6 mm. */
+export const LONGUEUR_CODE_MM = 45
+/** Hauteur maximale des barres, en travers du rouleau. */
+const HAUTEUR_BARRES_MAX_MM = 12
 
-/** La géométrie, en millimètres. Le code est CENTRÉ sur le papier. */
-export function geometrieCarte(largeur: number) {
+/**
+ * La géométrie, en millimètres, pour un rouleau de `largeurRouleau` mm.
+ * `largeur` et `longueur` sont celles de l'ÉTIQUETTE (repère du rouleau) ;
+ * le reste est dans le repère du contenu, tourné d'un quart de tour.
+ */
+export function geometrieCarte(largeurRouleau: number) {
 	const marge = 2
-	const codeBarres = 10
 	const texteCode = 3.4
-	const yTexte = marge + codeBarres + 1
-	const largeurBarres = Math.min(largeur - 2 * marge, LARGEUR_CODE_MAX_MM)
+	const ecart = 1
+	const barres = Math.max(
+		5,
+		Math.min(
+			HAUTEUR_BARRES_MAX_MM,
+			largeurRouleau - 2 * marge - ecart - texteCode,
+		),
+	)
+	const travers = marge + barres + ecart + texteCode + marge
 	return {
 		marge,
-		largeurBarres,
-		xBarres: (largeur - largeurBarres) / 2,
-		codeBarres,
-		yTexte,
+		barres,
+		ecart,
 		texteCode,
-		longueur: yTexte + texteCode + marge,
+		// L'étiquette elle-même : le serveur l'imprime à sa taille réelle,
+		// centrée sur la largeur du rouleau (backend/pos/gdi_image.go).
+		largeur: Math.min(largeurRouleau, travers),
+		longueur: LONGUEUR_CODE_MM + 2 * marge,
 	}
 }
 
@@ -59,18 +77,14 @@ export function geometrieCarte(largeur: number) {
  */
 export async function rendreEtiquetteCarte(
 	carte: CarteAImprimer,
-	largeurPapierMm: number,
+	largeurRouleauMm: number,
 	pxPerMm = PRINT_DPI / 25.4,
 ): Promise<{ image: string; longueurMm: number }> {
-	// L'étiquette a la taille du CODE, pas celle du papier : le serveur
-	// l'imprime à sa taille réelle, centrée (backend/pos/gdi_image.go). Sur
-	// une A4 (« Adobe PDF ») comme sur un rouleau large, le code fait 45 mm.
-	const largeurMm = Math.min(largeurPapierMm, LARGEUR_CODE_MAX_MM + 4)
-	const g = geometrieCarte(largeurMm)
+	const g = geometrieCarte(largeurRouleauMm)
 	const mm = (v: number) => v * pxPerMm
 
 	const canvas = document.createElement('canvas')
-	canvas.width = Math.round(mm(largeurMm))
+	canvas.width = Math.round(mm(g.largeur))
 	canvas.height = Math.round(mm(g.longueur))
 	const ctx = canvas.getContext('2d')
 	if (!ctx) throw new Error('Canvas indisponible')
@@ -79,8 +93,16 @@ export async function rendreEtiquetteCarte(
 	ctx.fillRect(0, 0, canvas.width, canvas.height)
 	ctx.fillStyle = '#000000'
 
-	// Code-barres sur toute la largeur utile : on mesure le nombre de
-	// modules, puis on re-rend à la largeur de module qui remplit la place.
+	// Quart de tour anti-horaire : dans le nouveau repère, l'axe X suit la
+	// longueur du rouleau (du bas vers le haut) et l'axe Y sa largeur.
+	ctx.translate(0, canvas.height)
+	ctx.rotate(-Math.PI / 2)
+	const centreTravers = g.largeur / 2
+	const hauteurContenu = g.barres + g.ecart + g.texteCode
+	const yBarres = centreTravers - hauteurContenu / 2
+
+	// Code-barres sur LONGUEUR_CODE_MM : on mesure le nombre de modules, puis
+	// on re-rend à la largeur de module qui remplit la place.
 	const sonde = document.createElement('canvas')
 	JsBarcode(sonde, carte.contenu, {
 		format: 'CODE128',
@@ -92,28 +114,28 @@ export async function rendreEtiquetteCarte(
 	const barres = document.createElement('canvas')
 	JsBarcode(barres, carte.contenu, {
 		format: 'CODE128',
-		width: mm(g.largeurBarres) / Math.max(1, sonde.width),
-		height: Math.round(mm(g.codeBarres)),
+		width: mm(LONGUEUR_CODE_MM) / Math.max(1, sonde.width),
+		height: Math.round(mm(g.barres)),
 		margin: 0,
 		displayValue: false,
 	})
 	ctx.drawImage(
 		barres,
-		mm(g.xBarres),
 		mm(g.marge),
-		mm(g.largeurBarres),
-		mm(g.codeBarres),
+		mm(yBarres),
+		mm(LONGUEUR_CODE_MM),
+		mm(g.barres),
 	)
 
-	// Code lisible
+	// Code lisible, sous les barres
 	ctx.textAlign = 'center'
 	ctx.textBaseline = 'top'
 	ctx.font = `bold ${mm(g.texteCode)}px "Courier New", monospace`
 	ctx.fillText(
 		carte.codeAffiche,
-		mm(largeurMm / 2),
-		mm(g.yTexte),
-		mm(g.largeurBarres),
+		mm(g.longueur / 2),
+		mm(yBarres + g.barres + g.ecart),
+		mm(LONGUEUR_CODE_MM),
 	)
 
 	return { image: canvas.toDataURL('image/png'), longueurMm: g.longueur }
