@@ -27,8 +27,9 @@ import {
 } from '@/lib/queries/gift-cards'
 import { usePaymentMethods } from '@/lib/queries/payment-methods'
 import { usePocketBase } from '@/lib/use-pocketbase'
-import { Gift, Loader2 } from 'lucide-react'
+import { Gift, Loader2, Printer } from 'lucide-react'
 import * as React from 'react'
+import { ImprimerCarteDialog } from './ImprimerCarteDialog'
 
 // Bornes D7 — le serveur les fait respecter (backend/giftcards/cartes.go).
 const MONTANT_MIN = 5
@@ -65,6 +66,7 @@ export function VendreCarteCadeauDialog({
 	const [resultat, setResultat] = React.useState<VenteCarteResultat | null>(
 		null,
 	)
+	const [impression, setImpression] = React.useState(false)
 
 	// Une carte ne se paie pas avec une carte.
 	const moyens =
@@ -154,8 +156,7 @@ export function VendreCarteCadeauDialog({
 							</div>
 						</div>
 						<p className='text-sm text-muted-foreground'>
-							Encaissement {resultat.document_number}. Notez le code sur la
-							carte : l'impression de l'étiquette arrive au lot 2.
+							Encaissement {resultat.document_number}.
 						</p>
 						{resultat.change > 0 && (
 							<div className='flex items-center justify-between rounded-md bg-muted px-3 py-2'>
@@ -168,8 +169,23 @@ export function VendreCarteCadeauDialog({
 							</div>
 						)}
 						<DialogFooter>
+							<Button variant='outline' onClick={() => setImpression(true)}>
+								<Printer className='mr-2 h-4 w-4' />
+								Imprimer la carte
+							</Button>
 							<Button onClick={() => fermer(false)}>Terminer</Button>
 						</DialogFooter>
+						{impression && (
+							<ImprimerCarteDialog
+								carte={{
+									codeAffiche: resultat.card.code_affiche,
+									contenu: resultat.card.contenu,
+									valeur: resultat.card.initial_amount,
+									expiresOn: resultat.card.expires_on,
+								}}
+								onClose={() => setImpression(false)}
+							/>
+						)}
 					</div>
 				) : (
 					<div className='space-y-4'>

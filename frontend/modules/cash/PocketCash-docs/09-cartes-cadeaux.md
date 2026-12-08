@@ -260,6 +260,16 @@ décision D4 :
 
 ---
 
+**Fait le 8 décembre 2026 — ni voie A ni voie B : l'ÉTIQUETEUSE.** Le dépôt
+avait déjà la chaîne d'impression d'étiquettes produit (`render-product-label.ts`
+→ `POST /api/labels/print`, QL-600) : la carte l'emprunte telle quelle.
+`frontend/lib/labels/render-gift-card-label.ts` dessine nom du magasin, VALEUR
+(montant initial : le solde change, l'étiquette reste), date de fin, QR code
+et Code 128 (`AXE` + code) et code lisible ; largeur du rouleau et marge
+d'entraînement demandées au pilote. Dialogue `ImprimerCarteDialog.tsx`, ouvert
+à la fin de la vente, à la fin d'une reprise, et depuis la fiche
+(« Réimprimer l'étiquette », carte active seulement). Pas de PocketStick.
+
 ## 8. Les e-mails — par le SMTP déjà en place
 
 Le dépôt envoie déjà des e-mails, lu dans le code : factures et avoirs

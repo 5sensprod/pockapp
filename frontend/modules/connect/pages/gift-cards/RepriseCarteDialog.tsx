@@ -22,8 +22,9 @@ import {
 	refusCarte,
 	useReprendreCarte,
 } from '@/lib/queries/gift-cards'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Printer } from 'lucide-react'
 import { useState } from 'react'
+import { ImprimerCarteDialog } from '@/modules/cash/components/terminal/gift-card/ImprimerCarteDialog'
 
 export function RepriseCarteDialog({
 	companyId,
@@ -39,6 +40,7 @@ export function RepriseCarteDialog({
 	const [note, setNote] = useState('')
 	const [erreur, setErreur] = useState<string | null>(null)
 	const [carte, setCarte] = useState<CarteCadeau | null>(null)
+	const [impression, setImpression] = useState(false)
 
 	const montantNum = Number.parseFloat(montant.replace(',', '.')) || 0
 
@@ -82,11 +84,27 @@ export function RepriseCarteDialog({
 							</div>
 						</div>
 						<p className='text-sm text-muted-foreground'>
-							Écrivez ce code sur la carte papier.
+							Imprimez l'étiquette et collez-la sur la carte papier, ou
+							écrivez-y le code.
 						</p>
 						<DialogFooter>
+							<Button variant='outline' onClick={() => setImpression(true)}>
+								<Printer className='mr-2 h-4 w-4' />
+								Imprimer la carte
+							</Button>
 							<Button onClick={onClose}>Terminer</Button>
 						</DialogFooter>
+						{impression && (
+							<ImprimerCarteDialog
+								carte={{
+									codeAffiche: carte.code_affiche,
+									contenu: carte.contenu,
+									valeur: carte.initial_amount,
+									expiresOn: carte.expires_on,
+								}}
+								onClose={() => setImpression(false)}
+							/>
+						)}
 					</div>
 				) : (
 					<div className='space-y-3'>

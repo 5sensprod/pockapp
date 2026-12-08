@@ -25,8 +25,9 @@ import {
 	useGesteCarte,
 	useMouvementsCarte,
 } from '@/lib/queries/gift-cards'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Printer } from 'lucide-react'
 import { useState } from 'react'
+import { ImprimerCarteDialog } from '@/modules/cash/components/terminal/gift-card/ImprimerCarteDialog'
 import { BadgeStatut, formatEuros } from './commun'
 
 const LIBELLES_MOUVEMENT: Record<MouvementCarte['kind'], string> = {
@@ -68,6 +69,7 @@ export function FicheCarteDialog({
 	const { data: mouvements = [], isLoading } = useMouvementsCarte(carte.id)
 
 	const [geste, setGeste] = useState<Geste | null>(null)
+	const [impression, setImpression] = useState(false)
 	const [motif, setMotif] = useState('')
 	const [montant, setMontant] = useState('')
 	const [echeance, setEcheance] = useState('')
@@ -204,6 +206,30 @@ export function FicheCarteDialog({
 						</table>
 					)}
 				</div>
+
+				{statut === 'active' && (
+					<div className='flex justify-end'>
+						<Button
+							size='sm'
+							variant='outline'
+							onClick={() => setImpression(true)}
+						>
+							<Printer className='mr-2 h-4 w-4' />
+							Réimprimer l'étiquette
+						</Button>
+					</div>
+				)}
+				{impression && (
+					<ImprimerCarteDialog
+						carte={{
+							codeAffiche: afficherCode(carte.code),
+							contenu: `AXE${carte.code}`,
+							valeur: carte.initial_amount,
+							expiresOn: vue.expires_on,
+						}}
+						onClose={() => setImpression(false)}
+					/>
+				)}
 
 				{estAdmin && statut !== 'annulee' && (
 					<div className='space-y-3 border-t pt-3'>
