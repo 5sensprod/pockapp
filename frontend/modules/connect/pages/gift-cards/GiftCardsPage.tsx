@@ -36,7 +36,9 @@ import {
 	useEncoursCartes,
 } from '@/lib/queries/gift-cards'
 import { useAuth } from '@/modules/auth/AuthProvider'
-import { Gift, Loader2, Search } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { VendreCarteCadeauDialog } from '@/modules/cash/components/terminal/gift-card/VendreCarteCadeauDialog'
+import { Gift, Loader2, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { manifest } from '../../manifest'
 import { BadgeStatut, formatEuros } from './commun'
@@ -61,6 +63,7 @@ export function GiftCardsPage() {
 	const [recherche, setRecherche] = useState('')
 	const rechercheDiffere = useDebounce(recherche, 300)
 	const [ouverte, setOuverte] = useState<CarteCadeauRecord | null>(null)
+	const [vente, setVente] = useState(false)
 
 	const { data, isLoading } = useCartesCadeaux({
 		companyId: activeCompanyId ?? undefined,
@@ -72,7 +75,15 @@ export function GiftCardsPage() {
 	const cartes = data?.items ?? []
 
 	return (
-		<ModulePageShell manifest={manifest}>
+		<ModulePageShell
+			manifest={manifest}
+			actions={
+				<Button size='sm' onClick={() => setVente(true)}>
+					<Plus className='mr-1.5 h-4 w-4' />
+					Vendre une carte
+				</Button>
+			}
+		>
 			<div className='space-y-4'>
 				<div className='grid gap-3 sm:grid-cols-3'>
 					<Chiffre
@@ -133,8 +144,8 @@ export function GiftCardsPage() {
 						</div>
 						<p className='font-semibold'>Aucune carte cadeau</p>
 						<p className='text-sm text-muted-foreground'>
-							Les cartes se vendent depuis le terminal de caisse, bouton « Carte
-							cadeau ».
+							Vendez-en une avec le bouton « Vendre une carte », ici ou au
+							terminal de caisse.
 						</p>
 					</div>
 				) : (
@@ -195,6 +206,7 @@ export function GiftCardsPage() {
 					onClose={() => setOuverte(null)}
 				/>
 			)}
+			<VendreCarteCadeauDialog open={vente} onOpenChange={setVente} />
 		</ModulePageShell>
 	)
 }

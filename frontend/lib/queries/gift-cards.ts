@@ -72,7 +72,7 @@ export function dateCarte(jour: string): string {
 
 export interface VenteCarteInput {
 	owner_company: string
-	cash_register: string
+	cash_register?: string
 	session_id?: string
 	customer_id: string
 	amount: number

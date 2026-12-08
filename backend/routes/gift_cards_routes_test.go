@@ -277,14 +277,30 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 		t.Fatalf("filtre de la page : %d cartes, %v", len(trouvees), err)
 	}
 
-	// 10. L'encours relu par le serveur : une carte active de 50 €.
+	// 9 ter. Vendue depuis Connect, SANS caisse : la vente se range dans la
+	//        session du jour de la caisse du magasin.
+	statut, rep = b.post(t, "/api/gift-cards/sell", map[string]any{
+		"owner_company": b.societe, "customer_id": b.client, "amount": 20,
+		"payment": map[string]any{"method_code": "card", "method_label": "Carte bancaire",
+			"accounting_category": "card"},
+	})
+	if statut != http.StatusCreated {
+		t.Fatalf("vente sans caisse : %d %v", statut, rep)
+	}
+	sansCaisse, _ := b.app.Dao().FindRecordById("invoices", rep["document_id"].(string))
+	if sansCaisse.GetString("cash_register") != b.caisse || sansCaisse.GetString("session") == "" {
+		t.Fatalf("vente sans caisse rangée sur %q, session %q",
+			sansCaisse.GetString("cash_register"), sansCaisse.GetString("session"))
+	}
+
+	// 10. L'encours relu par le serveur : deux cartes actives, 50 € et 20 €.
 	req := httptest.NewRequest(http.MethodGet, "/api/gift-cards/summary?owner_company="+b.societe, nil)
 	req.Header.Set("Authorization", b.jeton)
 	enr := httptest.NewRecorder()
 	b.routeur.ServeHTTP(enr, req)
 	var encours map[string]any
 	_ = json.Unmarshal(enr.Body.Bytes(), &encours)
-	if enr.Code != http.StatusOK || encours["encours"].(float64) != 50 || encours["actives"].(float64) != 1 {
+	if enr.Code != http.StatusOK || encours["encours"].(float64) != 70 || encours["actives"].(float64) != 2 {
 		t.Fatalf("encours : %d %v", enr.Code, encours)
 	}
 }

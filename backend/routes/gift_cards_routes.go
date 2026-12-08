@@ -120,7 +120,10 @@ func codeHeritePaiement(categorie string) string {
 
 // GiftCardSaleInput est la vente d'une carte au terminal.
 type GiftCardSaleInput struct {
-	OwnerCompany string          `json:"owner_company"`
+	OwnerCompany string `json:"owner_company"`
+	// Facultative : vendue depuis Connect, la carte se range dans la session
+	// du jour de la caisse du magasin (SessionDuJour), comme un encaissement
+	// hors caisse.
 	CashRegister string          `json:"cash_register"`
 	SessionID    string          `json:"session_id"`
 	CustomerID   string          `json:"customer_id"`
@@ -223,8 +226,8 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 		if err := c.Bind(&in); err != nil {
 			return apis.NewBadRequestError("Corps de requête invalide", err)
 		}
-		if in.OwnerCompany == "" || in.CashRegister == "" || in.CustomerID == "" {
-			return apis.NewBadRequestError("owner_company, cash_register et customer_id requis", nil)
+		if in.OwnerCompany == "" || in.CustomerID == "" {
+			return apis.NewBadRequestError("owner_company et customer_id requis", nil)
 		}
 		p := in.Payment
 		if p.AccountingCategory == CategorieCarteCadeau || p.GiftCardCode != "" {
@@ -275,7 +278,7 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			document.Set("date", now.Format("2006-01-02"))
 			// Hors des tickets de session tant que le Z ne sait pas le lire.
 			document.Set("is_pos_ticket", false)
-			document.Set("cash_register", in.CashRegister)
+			document.Set("cash_register", session.GetString("cash_register"))
 			document.Set("session", session.Id)
 			document.Set("status", "validated")
 			document.Set("is_paid", true)

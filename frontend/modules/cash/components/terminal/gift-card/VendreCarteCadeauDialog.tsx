@@ -18,6 +18,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider'
+import { openCashDrawer } from '@/lib/pos/posPrint'
+import { loadPosPrinterSettings } from '@/lib/pos/printerSettings'
 import { getOrCreateDefaultCustomer } from '@/lib/queries/cash'
 import {
 	type VenteCarteResultat,
@@ -39,7 +41,9 @@ const MONTANTS_RAPIDES = [20, 30, 50, 100]
 interface Props {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	cashRegisterId: string
+	/** Absente depuis Connect : le serveur range la vente sur la caisse du
+	 *  magasin, dans la session du jour. */
+	cashRegisterId?: string
 	sessionId?: string
 }
 
@@ -121,6 +125,20 @@ export function VendreCarteCadeauDialog({
 				},
 			})
 			setResultat(r)
+			// Le tiroir s'ouvre comme au terminal : même réglage du poste
+			// (« ouverture automatique du tiroir »), tous moyens confondus. Un
+			// tiroir qui ne répond pas n'annule rien : la carte est vendue.
+			const imprimante = loadPosPrinterSettings()
+			if (
+				imprimante.enabled &&
+				imprimante.printerName &&
+				imprimante.autoOpenDrawer
+			) {
+				openCashDrawer({
+					printerName: imprimante.printerName,
+					width: imprimante.width,
+				}).catch(() => {})
+			}
 		} catch (err) {
 			setErreur(
 				refusCarte(err)?.message ??
