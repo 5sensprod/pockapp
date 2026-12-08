@@ -18,8 +18,6 @@ package pos
 
 import (
 	"fmt"
-	"image"
-	"image/draw"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -197,9 +195,9 @@ func buildDevmode(printerName string, device *uint16, lengthMM float64) ([]byte,
 	return buf, nil
 }
 
-// PrintImageGDI imprime `imgBytes` (PNG ou JPEG) sur `printerName`, mise à
-// l'échelle pour tenir dans la zone imprimable en conservant les proportions,
-// et centrée. `copies` exemplaires, dans une seule tâche.
+// PrintImageGDI imprime `imgBytes` (PNG ou JPEG) sur `printerName`, à sa
+// taille réelle (rendue à ImageDPI), réduite seulement pour tenir dans la
+// zone imprimable, et centrée. `copies` exemplaires, dans une seule tâche.
 //
 // La taille de l'étiquette n'est PAS un paramètre : c'est le format de papier
 // choisi dans le pilote qui la donne (29 mm en continu sur la QL-600). Le
@@ -219,7 +217,7 @@ func PrintImageGDI(printerName string, imgBytes []byte, copies int, lengthMM flo
 	if err != nil {
 		return fmt.Errorf("image illisible: %w", err)
 	}
-	bits, width, height := toBGRA(src)
+	bits, width, height := versBGR24(src)
 
 	hdc, err := createLabelDC(printerName, lengthMM)
 	if err != nil {
@@ -233,13 +231,11 @@ func PrintImageGDI(printerName string, imgBytes []byte, copies int, lengthMM flo
 		return fmt.Errorf("zone imprimable nulle sur %s", printerName)
 	}
 
-	// Mise à l'échelle proportionnelle, centrée — comme le faisait le script
-	// PowerShell d'AppPos, mais sans redimensionner l'image en amont : c'est
-	// le pilote qui rééchantillonne, à sa résolution native (300 dpi sur QL).
-	scale := float64(pageW) / float64(width)
-	if s := float64(pageH) / float64(height); s < scale {
-		scale = s
-	}
+	// Taille réelle, centrée, réduite seulement si elle ne tient pas
+	// (echelleImpression, gdi_image.go). C'est le pilote qui rééchantillonne,
+	// à sa résolution native (300 dpi sur QL).
+	dpiX, _, _ := procGetDeviceCaps.Call(hdc, capLogPixelsX)
+	scale := echelleImpression(int(pageW), int(pageH), width, height, int(dpiX))
 	destW := int32(float64(width) * scale)
 	destH := int32(float64(height) * scale)
 	destX := (int32(pageW) - destW) / 2
@@ -250,7 +246,7 @@ func PrintImageGDI(printerName string, imgBytes []byte, copies int, lengthMM flo
 		biWidth:     int32(width),
 		biHeight:    -int32(height), // négatif = image dans le sens de lecture
 		biPlanes:    1,
-		biBitCount:  32,
+		biBitCount:  24, // pas 32 : page blanche sur les pilotes PostScript
 		biSizeImage: uint32(len(bits)),
 	}
 
@@ -296,27 +292,6 @@ func PrintImageGDI(printerName string, imgBytes []byte, copies int, lengthMM flo
 		return fmt.Errorf("échec à la clôture de la tâche d'impression")
 	}
 	return nil
-}
-
-// toBGRA aplatit l'image sur fond BLANC et la rend au format qu'attend GDI :
-// 32 bits par pixel, bleu-vert-rouge-inutilisé. Le fond compte : une étiquette
-// rendue par un canvas transparent sortirait noire sans lui.
-func toBGRA(src image.Image) ([]byte, int, int) {
-	b := src.Bounds()
-	w, h := b.Dx(), b.Dy()
-
-	flat := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(flat, flat.Bounds(), image.NewUniform(image.White), image.Point{}, draw.Src)
-	draw.Draw(flat, flat.Bounds(), src, b.Min, draw.Over)
-
-	out := make([]byte, w*h*4)
-	for i := 0; i < w*h; i++ {
-		out[i*4+0] = flat.Pix[i*4+2] // B
-		out[i*4+1] = flat.Pix[i*4+1] // G
-		out[i*4+2] = flat.Pix[i*4+0] // R
-		out[i*4+3] = 0
-	}
-	return out, w, h
 }
 
 // PageSizeMM est la zone imprimable telle que le pilote la déclare — donc le

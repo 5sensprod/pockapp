@@ -59,9 +59,13 @@ export function geometrieCarte(largeur: number) {
  */
 export async function rendreEtiquetteCarte(
 	carte: CarteAImprimer,
-	largeurMm: number,
+	largeurPapierMm: number,
 	pxPerMm = PRINT_DPI / 25.4,
 ): Promise<{ image: string; longueurMm: number }> {
+	// L'étiquette a la taille du CODE, pas celle du papier : le serveur
+	// l'imprime à sa taille réelle, centrée (backend/pos/gdi_image.go). Sur
+	// une A4 (« Adobe PDF ») comme sur un rouleau large, le code fait 45 mm.
+	const largeurMm = Math.min(largeurPapierMm, LARGEUR_CODE_MAX_MM + 4)
 	const g = geometrieCarte(largeurMm)
 	const mm = (v: number) => v * pxPerMm
 
