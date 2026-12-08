@@ -114,8 +114,8 @@ export function ImprimerCarteDialog({
 				<DialogHeader>
 					<DialogTitle>Imprimer la carte</DialogTitle>
 					<DialogDescription>
-						Une étiquette à coller sur la carte : QR code, code-barres et code
-						lisible, valeur et date de fin.
+						Le code de la carte — code-barres et code lisible — à coller sur la
+						carte physique.
 					</DialogDescription>
 				</DialogHeader>
 

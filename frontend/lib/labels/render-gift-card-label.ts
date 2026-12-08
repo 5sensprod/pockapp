@@ -8,53 +8,36 @@
 // (`POST /api/labels/print`). L'aperçu et l'impression appellent le MÊME
 // dessin, à l'échelle près.
 //
-// Ce qui est imprimé : le nom du magasin, la VALEUR de la carte (son montant
-// initial — le solde change, l'étiquette reste), la date de fin, un QR code
-// et un code-barres Code 128 portant `AXE` + le code, et le code lisible.
-// Le code entier est imprimé : c'est la carte, elle est au porteur.
+// Ce qui est imprimé : LE CODE, et rien d'autre (décision du propriétaire,
+// 8 décembre 2026) — un code-barres Code 128 portant `AXE` + le code, et le
+// code lisible dessous. L'étiquette se colle sur une carte physique déjà
+// imprimée : valeur, date et magasin n'y figurent pas. Le solde et l'échéance
+// se lisent en caisse, au scan.
 
 import JsBarcode from 'jsbarcode'
-import QRCode from 'qrcode'
 
 import { PRINT_DPI } from './render-product-label'
 
 export type CarteAImprimer = {
 	/** Forme imprimée, AXE-XXXX-XXXX-XXXX-C. */
 	codeAffiche: string
-	/** Contenu du QR code et du code-barres, AXE + 13 caractères. */
+	/** Contenu du code-barres, AXE + 13 caractères. */
 	contenu: string
-	valeur: number
-	/** « AAAA-MM-JJ ». */
-	expiresOn: string
+	// Gardés pour les appelants ; l'étiquette ne les imprime plus.
+	valeur?: number
+	expiresOn?: string
 	magasin?: string
 }
 
-const euros = new Intl.NumberFormat('fr-FR', {
-	style: 'currency',
-	currency: 'EUR',
-})
-
-function dateFr(jour: string) {
-	const [a, m, j] = jour.split('-')
-	return a && m && j ? `${j}/${m}/${a}` : jour
-}
-
-/** La géométrie, en millimètres, pour un rouleau de `largeur` mm. */
+/** La géométrie, en millimètres. */
 export function geometrieCarte(largeur: number) {
 	const marge = 2
-	const titre = 3.6
-	const qr = Math.min(24, Math.max(14, largeur * 0.4))
-	const haut = marge + titre + 1.5
-	const codeBarres = 9
-	const texteCode = 3
-	const yBarres = haut + qr + 2
-	const yTexte = yBarres + codeBarres + 0.8
+	const codeBarres = 10
+	const texteCode = 3.4
+	const yTexte = marge + codeBarres + 1
 	return {
 		marge,
-		titre,
-		qr,
-		haut,
-		yBarres,
+		largeurBarres: largeur - 2 * marge,
 		codeBarres,
 		yTexte,
 		texteCode,
@@ -63,7 +46,7 @@ export function geometrieCarte(largeur: number) {
 }
 
 /**
- * Dessine la carte et rend le PNG en data-URL, avec la longueur occupée.
+ * Dessine l'étiquette et rend le PNG en data-URL, avec la longueur occupée.
  * `pxPerMm` est la seule différence entre l'aperçu et l'impression.
  */
 export async function rendreEtiquetteCarte(
@@ -83,59 +66,9 @@ export async function rendreEtiquetteCarte(
 	ctx.fillStyle = '#ffffff'
 	ctx.fillRect(0, 0, canvas.width, canvas.height)
 	ctx.fillStyle = '#000000'
-	ctx.textBaseline = 'top'
 
-	// Titre
-	ctx.textAlign = 'center'
-	ctx.font = `bold ${mm(g.titre)}px Arial, sans-serif`
-	const titre = carte.magasin
-		? `CARTE CADEAU · ${carte.magasin.toUpperCase()}`
-		: 'CARTE CADEAU'
-	ctx.fillText(
-		titre,
-		mm(largeurMm / 2),
-		mm(g.marge),
-		mm(largeurMm - 2 * g.marge),
-	)
-
-	// QR code, à gauche
-	const qrCanvas = document.createElement('canvas')
-	await QRCode.toCanvas(qrCanvas, carte.contenu, {
-		margin: 0,
-		width: Math.round(mm(g.qr)),
-		errorCorrectionLevel: 'M',
-	})
-	ctx.drawImage(qrCanvas, mm(g.marge), mm(g.haut), mm(g.qr), mm(g.qr))
-
-	// Valeur et date de fin, à droite du QR
-	const xDroite = g.marge + g.qr + 2
-	const largeurDroite = largeurMm - xDroite - g.marge
-	const centreDroite = xDroite + largeurDroite / 2
-	ctx.textAlign = 'center'
-	ctx.font = `bold ${mm(Math.min(8, largeurDroite / 4))}px Arial, sans-serif`
-	ctx.fillText(
-		euros.format(carte.valeur),
-		mm(centreDroite),
-		mm(g.haut + g.qr * 0.2),
-		mm(largeurDroite),
-	)
-	ctx.font = `${mm(2.6)}px Arial, sans-serif`
-	ctx.fillText(
-		'Valable jusqu’au',
-		mm(centreDroite),
-		mm(g.haut + g.qr * 0.62),
-		mm(largeurDroite),
-	)
-	ctx.font = `bold ${mm(3)}px Arial, sans-serif`
-	ctx.fillText(
-		dateFr(carte.expiresOn),
-		mm(centreDroite),
-		mm(g.haut + g.qr * 0.62 + 3.2),
-		mm(largeurDroite),
-	)
-
-	// Code-barres sur toute la largeur utile
-	const largeurBarres = largeurMm - 2 * g.marge
+	// Code-barres sur toute la largeur utile : on mesure le nombre de
+	// modules, puis on re-rend à la largeur de module qui remplit la place.
 	const sonde = document.createElement('canvas')
 	JsBarcode(sonde, carte.contenu, {
 		format: 'CODE128',
@@ -147,7 +80,7 @@ export async function rendreEtiquetteCarte(
 	const barres = document.createElement('canvas')
 	JsBarcode(barres, carte.contenu, {
 		format: 'CODE128',
-		width: mm(largeurBarres) / Math.max(1, sonde.width),
+		width: mm(g.largeurBarres) / Math.max(1, sonde.width),
 		height: Math.round(mm(g.codeBarres)),
 		margin: 0,
 		displayValue: false,
@@ -155,18 +88,20 @@ export async function rendreEtiquetteCarte(
 	ctx.drawImage(
 		barres,
 		mm(g.marge),
-		mm(g.yBarres),
-		mm(largeurBarres),
+		mm(g.marge),
+		mm(g.largeurBarres),
 		mm(g.codeBarres),
 	)
 
 	// Code lisible
+	ctx.textAlign = 'center'
+	ctx.textBaseline = 'top'
 	ctx.font = `bold ${mm(g.texteCode)}px "Courier New", monospace`
 	ctx.fillText(
 		carte.codeAffiche,
 		mm(largeurMm / 2),
 		mm(g.yTexte),
-		mm(largeurBarres),
+		mm(g.largeurBarres),
 	)
 
 	return { image: canvas.toDataURL('image/png'), longueurMm: g.longueur }
