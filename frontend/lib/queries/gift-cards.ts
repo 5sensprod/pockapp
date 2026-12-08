@@ -6,7 +6,7 @@
 // dans `POST /api/pos/ticket` avec la ligne de paiement qu'il règle.
 
 import { usePocketBase } from '@/lib/use-pocketbase'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type PocketBase from 'pocketbase'
 
 export interface CarteCadeau {
@@ -106,6 +106,236 @@ export function useVendreCarteCadeau() {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['invoices'] })
 			queryClient.invalidateQueries({ queryKey: ['cash_movements'] })
+			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
+		},
+	})
+}
+
+// ============================================================================
+// PAGE /connect/gift-cards (lot 2)
+// ============================================================================
+
+export type StatutCarte = CarteCadeau['status']
+
+/** Une carte telle que la collection la rend — lecture seule. */
+export interface CarteCadeauRecord {
+	id: string
+	code: string
+	initial_amount: number
+	balance: number
+	issued_on: string
+	expires_on: string
+	status: StatutCarte
+	origin: 'vente' | 'reprise'
+	buyer_email?: string
+	note?: string
+	customer?: string
+	sale_document?: string
+	created: string
+	expand?: {
+		customer?: { id: string; name: string }
+		sale_document?: { id: string; number: string }
+	}
+}
+
+export interface MouvementCarte {
+	id: string
+	kind:
+		| 'emission'
+		| 'utilisation'
+		| 'recredit'
+		| 'expiration'
+		| 'annulation'
+		| 'ajustement'
+		| 'prolongation'
+	amount: number
+	balance_after: number
+	reason?: string
+	created: string
+	expand?: {
+		invoice?: { id: string; number: string }
+		created_by?: { id: string; name?: string; email?: string }
+	}
+}
+
+export interface EncoursCartes {
+	jour: string
+	encours: number
+	actives: number
+	expirent_30j: number
+	expirent_30j_montant: number
+}
+
+/** Forme imprimée d'un code stocké (miroir de giftcards.Afficher). */
+export function afficherCode(code: string): string {
+	if (code.length !== 13) return code
+	return `AXE-${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8, 12)}-${code.slice(12)}`
+}
+
+/**
+ * Le statut d'une carte au jour du SERVEUR : une carte active dont la date
+ * de fin est passée est expirée, même avant que la tâche d'expiration ne
+ * l'écrive (miroir de giftcards.StatutEffectif).
+ */
+export function statutEffectif(
+	carte: Pick<CarteCadeauRecord, 'status' | 'expires_on'>,
+	jour: string | null,
+): StatutCarte {
+	if (carte.status === 'annulee' || carte.status === 'expiree') {
+		return carte.status
+	}
+	if (jour && carte.expires_on && jour > carte.expires_on) return 'expiree'
+	return carte.status
+}
+
+/** Ce que la saisie d'une recherche donne à chercher dans `code`. */
+export function morceauDeCode(saisie: string): string {
+	let s = saisie.toUpperCase().replace(/[\s-]/g, '')
+	if (s.startsWith('AXE')) s = s.slice(3)
+	return s.replace(/O/g, '0').replace(/[IL]/g, '1')
+}
+
+export type FiltreCartes =
+	| 'toutes'
+	| 'actives'
+	| 'expirent'
+	| 'epuisees'
+	| 'expirees'
+	| 'annulees'
+
+export function useCartesCadeaux(params: {
+	companyId?: string
+	filtre: FiltreCartes
+	recherche: string
+	jour: string | null
+}) {
+	const pb = usePocketBase()
+	const { companyId, filtre, recherche, jour } = params
+	return useQuery({
+		queryKey: ['gift-cards', 'list', companyId, filtre, recherche, jour],
+		enabled: !!companyId && !!jour,
+		queryFn: async () => {
+			const j = jour as string
+			const dans30 = new Date(`${j}T12:00:00Z`)
+			dans30.setUTCDate(dans30.getUTCDate() + 30)
+			const limite = dans30.toISOString().slice(0, 10)
+			const clauses = ['owner_company = {:societe}']
+			switch (filtre) {
+				case 'actives':
+					clauses.push("status = 'active' && expires_on >= {:jour}")
+					break
+				case 'expirent':
+					clauses.push(
+						"status = 'active' && expires_on >= {:jour} && expires_on <= {:limite}",
+					)
+					break
+				case 'epuisees':
+					clauses.push("status = 'epuisee'")
+					break
+				case 'expirees':
+					clauses.push(
+						"(status = 'expiree' || (status != 'annulee' && expires_on < {:jour}))",
+					)
+					break
+				case 'annulees':
+					clauses.push("status = 'annulee'")
+					break
+			}
+			const morceau = morceauDeCode(recherche.trim())
+			if (recherche.trim()) {
+				clauses.push(
+					'(code ~ {:code} || customer.name ~ {:texte} || buyer_email ~ {:texte} || note ~ {:texte})',
+				)
+			}
+			return await pb
+				.collection('gift_cards')
+				.getList<CarteCadeauRecord>(1, 200, {
+					filter: pb.filter(clauses.join(' && '), {
+						societe: companyId,
+						jour: j,
+						limite,
+						code: morceau,
+						texte: recherche.trim(),
+					}),
+					sort: '-created',
+					expand: 'customer,sale_document',
+				})
+		},
+	})
+}
+
+export function useEncoursCartes(companyId?: string) {
+	const pb = usePocketBase()
+	return useQuery({
+		queryKey: ['gift-cards', 'summary', companyId],
+		enabled: !!companyId,
+		queryFn: async () =>
+			(await pb.send(
+				`/api/gift-cards/summary?owner_company=${encodeURIComponent(companyId as string)}`,
+				{ method: 'GET' },
+			)) as EncoursCartes,
+	})
+}
+
+export function useMouvementsCarte(carteId?: string) {
+	const pb = usePocketBase()
+	return useQuery({
+		queryKey: ['gift-cards', 'movements', carteId],
+		enabled: !!carteId,
+		queryFn: async () =>
+			await pb.collection('gift_card_movements').getFullList<MouvementCarte>({
+				filter: pb.filter('gift_card = {:c}', { c: carteId }),
+				sort: 'created',
+				expand: 'invoice,created_by',
+			}),
+	})
+}
+
+/** Gestes d'administrateur : le serveur refuse s'il n'en est pas un. */
+export function useGesteCarte() {
+	const pb = usePocketBase()
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			carteId: string
+			geste: 'cancel' | 'adjust' | 'extend'
+			motif: string
+			montant?: number
+			expires_on?: string
+		}) =>
+			(await pb.send(`/api/gift-cards/${input.carteId}/${input.geste}`, {
+				method: 'POST',
+				body: JSON.stringify({
+					motif: input.motif,
+					montant: input.montant,
+					expires_on: input.expires_on,
+				}),
+				headers: { 'Content-Type': 'application/json' },
+			})) as CarteCadeau,
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
+		},
+	})
+}
+
+/** Reprise d'une carte papier vendue avant PocketApp (D6, admin). */
+export function useReprendreCarte() {
+	const pb = usePocketBase()
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			owner_company: string
+			amount: number
+			expires_on?: string
+			buyer_email?: string
+			note?: string
+		}) =>
+			(await pb.send('/api/gift-cards/import', {
+				method: 'POST',
+				body: JSON.stringify(input),
+				headers: { 'Content-Type': 'application/json' },
+			})) as CarteCadeau,
+		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
 		},
 	})

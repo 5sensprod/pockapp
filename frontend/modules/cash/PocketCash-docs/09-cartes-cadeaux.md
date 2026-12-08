@@ -358,9 +358,28 @@ dépôt.
    /api/gift-cards/import`, D6), sinon elles ne pourront plus payer.
 3. Le règlement d'une facture hors caisse ne propose pas les moyens
    `gift_card` (`PaymentDialogContent`) : il ne sait pas débiter une carte.
-4. Pas encore de recrédit sur avoir : `Recrediter` existe, `POST
-   /api/pos/refund` ne l'appelle pas. Un avoir sur un ticket payé par carte
-   doit être traité à la main (ajustement admin) jusque-là.
+4. ~~Pas de recrédit sur avoir~~ — fait le même jour, voir §12.
 
-**Reste au lot 1 :** le Z v9 (§5.3, attend D2), le recrédit sur avoir, et
-l'écran de reprise des cartes papier (la route existe, pas l'écran).
+## 12. Suite du 8 décembre 2026 — recrédit et page Connect
+
+- **Recrédit sur avoir** : le dialogue d'avoir propose « Recréditer la carte
+  cadeau » quand des cartes ont payé le ticket. `POST /api/pos/refund` reçoit
+  `recredit_gift_card` ; l'avoir (`refund_method = autre`, libellé « Carte
+  cadeau ») et le recrédit s'écrivent dans UNE transaction
+  (`giftcards.RecrediterTicket`). Jamais plus que la part payée par cartes,
+  moins ce que les avoirs antérieurs du ticket ont déjà rendu
+  (`recredit_depasse`).
+- **Ce que chaque carte a payé se lit dans son JOURNAL**, pas dans le ticket :
+  ⚠️ `invoices` n'a **pas de champ `payments`**. Ce que `POST /api/pos/ticket`
+  y écrit (le détail d'un paiement fractionné) est ignoré par PocketBase, sans
+  erreur — un ticket « CB + Espèces » ne garde que ce libellé et son total.
+  Défaut antérieur aux cartes, constaté le 8 décembre 2026 ; il pèse sur le
+  Z v9, qui doit retirer de l'encaissé la seule PART payée par carte.
+- **Page `/connect/gift-cards`** (« Cartes cadeaux » dans le menu Connect) :
+  encours, cartes actives, échéances à 30 jours (`GET /api/gift-cards/summary`,
+  calculé en Go), liste filtrable et cherchable (code, client, e-mail, note),
+  fiche avec le journal, et pour un administrateur : ajuster, prolonger,
+  annuler, **reprendre une carte papier**.
+
+**Reste :** le Z v9 (§5.3, attend D2 — et le champ `payments` ci-dessus),
+l'impression de la carte (§7), les e-mails (§8, lot 3).

@@ -5,7 +5,7 @@
 //
 // Même pattern que frontend/modules/cash/manifest.ts
 
-import { ClipboardList, FilePen, Receipt, Users } from 'lucide-react'
+import { ClipboardList, FilePen, Gift, Receipt, Users } from 'lucide-react'
 import type { ModuleManifest } from '../_registry'
 
 export const manifest: ModuleManifest = {
@@ -50,6 +50,14 @@ export const manifest: ModuleManifest = {
 					to: '/connect/orders/',
 					icon: ClipboardList,
 				},
+			],
+		},
+		{
+			id: 'gift-cards',
+			label: 'Cartes cadeaux',
+			icon: Gift,
+			items: [
+				{ label: 'Cartes cadeaux', to: '/connect/gift-cards/', icon: Gift },
 			],
 		},
 	],

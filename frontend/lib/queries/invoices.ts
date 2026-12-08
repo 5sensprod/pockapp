@@ -119,6 +119,8 @@ export interface RefundTicketInput {
 	originalTicketId: string
 	refundType: 'full' | 'partial'
 	refundMethod: 'especes' | 'cb' | 'cheque' | 'autre'
+	/** Rendre l'avoir aux cartes cadeaux qui ont payé le ticket. */
+	recreditGiftCard?: boolean
 	refundedItems?: {
 		originalItemIndex: number
 		quantity: number
@@ -188,6 +190,7 @@ export function useRefundTicket() {
 				original_ticket_id: input.originalTicketId,
 				refund_type: input.refundType,
 				refund_method: input.refundMethod,
+				recredit_gift_card: input.recreditGiftCard || undefined,
 				refunded_items:
 					input.refundType === 'partial' ? input.refundedItems : undefined,
 				reason: input.reason,

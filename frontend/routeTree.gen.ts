@@ -40,6 +40,7 @@ import { Route as StockCategoriesIndexImport } from './routes/stock/categories/i
 import { Route as ConnectQuotesIndexImport } from './routes/connect/quotes/index'
 import { Route as ConnectOrdersIndexImport } from './routes/connect/orders/index'
 import { Route as ConnectInvoicesIndexImport } from './routes/connect/invoices/index'
+import { Route as ConnectGiftCardsIndexImport } from './routes/connect/gift-cards/index'
 import { Route as ConnectCustomersIndexImport } from './routes/connect/customers/index'
 import { Route as CashTicketsIndexImport } from './routes/cash/tickets/index'
 import { Route as CashTerminalIndexImport } from './routes/cash/terminal/index'
@@ -236,6 +237,12 @@ const ConnectOrdersIndexRoute = ConnectOrdersIndexImport.update({
 const ConnectInvoicesIndexRoute = ConnectInvoicesIndexImport.update({
   id: '/connect/invoices/',
   path: '/connect/invoices/',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const ConnectGiftCardsIndexRoute = ConnectGiftCardsIndexImport.update({
+  id: '/connect/gift-cards/',
+  path: '/connect/gift-cards/',
   getParentRoute: () => rootRoute,
 } as any)
 
@@ -605,6 +612,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectCustomersIndexImport
       parentRoute: typeof rootRoute
     }
+    '/connect/gift-cards/': {
+      id: '/connect/gift-cards/'
+      path: '/connect/gift-cards'
+      fullPath: '/connect/gift-cards'
+      preLoaderRoute: typeof ConnectGiftCardsIndexImport
+      parentRoute: typeof rootRoute
+    }
     '/connect/invoices/': {
       id: '/connect/invoices/'
       path: '/connect/invoices'
@@ -776,6 +790,7 @@ export interface FileRoutesByFullPath {
   '/cash/terminal': typeof CashTerminalIndexRoute
   '/cash/tickets': typeof CashTicketsIndexRoute
   '/connect/customers': typeof ConnectCustomersIndexRoute
+  '/connect/gift-cards': typeof ConnectGiftCardsIndexRoute
   '/connect/invoices': typeof ConnectInvoicesIndexRoute
   '/connect/orders': typeof ConnectOrdersIndexRoute
   '/connect/quotes': typeof ConnectQuotesIndexRoute
@@ -830,6 +845,7 @@ export interface FileRoutesByTo {
   '/cash/terminal': typeof CashTerminalIndexRoute
   '/cash/tickets': typeof CashTicketsIndexRoute
   '/connect/customers': typeof ConnectCustomersIndexRoute
+  '/connect/gift-cards': typeof ConnectGiftCardsIndexRoute
   '/connect/invoices': typeof ConnectInvoicesIndexRoute
   '/connect/orders': typeof ConnectOrdersIndexRoute
   '/connect/quotes': typeof ConnectQuotesIndexRoute
@@ -885,6 +901,7 @@ export interface FileRoutesById {
   '/cash/terminal/': typeof CashTerminalIndexRoute
   '/cash/tickets/': typeof CashTicketsIndexRoute
   '/connect/customers/': typeof ConnectCustomersIndexRoute
+  '/connect/gift-cards/': typeof ConnectGiftCardsIndexRoute
   '/connect/invoices/': typeof ConnectInvoicesIndexRoute
   '/connect/orders/': typeof ConnectOrdersIndexRoute
   '/connect/quotes/': typeof ConnectQuotesIndexRoute
@@ -941,6 +958,7 @@ export interface FileRouteTypes {
     | '/cash/terminal'
     | '/cash/tickets'
     | '/connect/customers'
+    | '/connect/gift-cards'
     | '/connect/invoices'
     | '/connect/orders'
     | '/connect/quotes'
@@ -994,6 +1012,7 @@ export interface FileRouteTypes {
     | '/cash/terminal'
     | '/cash/tickets'
     | '/connect/customers'
+    | '/connect/gift-cards'
     | '/connect/invoices'
     | '/connect/orders'
     | '/connect/quotes'
@@ -1047,6 +1066,7 @@ export interface FileRouteTypes {
     | '/cash/terminal/'
     | '/cash/tickets/'
     | '/connect/customers/'
+    | '/connect/gift-cards/'
     | '/connect/invoices/'
     | '/connect/orders/'
     | '/connect/quotes/'
@@ -1102,6 +1122,7 @@ export interface RootRouteChildren {
   CashTerminalIndexRoute: typeof CashTerminalIndexRoute
   CashTicketsIndexRoute: typeof CashTicketsIndexRoute
   ConnectCustomersIndexRoute: typeof ConnectCustomersIndexRoute
+  ConnectGiftCardsIndexRoute: typeof ConnectGiftCardsIndexRoute
   ConnectInvoicesIndexRoute: typeof ConnectInvoicesIndexRoute
   ConnectOrdersIndexRoute: typeof ConnectOrdersIndexRoute
   ConnectQuotesIndexRoute: typeof ConnectQuotesIndexRoute
@@ -1156,6 +1177,7 @@ const rootRouteChildren: RootRouteChildren = {
   CashTerminalIndexRoute: CashTerminalIndexRoute,
   CashTicketsIndexRoute: CashTicketsIndexRoute,
   ConnectCustomersIndexRoute: ConnectCustomersIndexRoute,
+  ConnectGiftCardsIndexRoute: ConnectGiftCardsIndexRoute,
   ConnectInvoicesIndexRoute: ConnectInvoicesIndexRoute,
   ConnectOrdersIndexRoute: ConnectOrdersIndexRoute,
   ConnectQuotesIndexRoute: ConnectQuotesIndexRoute,
@@ -1222,6 +1244,7 @@ export const routeTree = rootRoute
         "/cash/terminal/",
         "/cash/tickets/",
         "/connect/customers/",
+        "/connect/gift-cards/",
         "/connect/invoices/",
         "/connect/orders/",
         "/connect/quotes/",
@@ -1338,6 +1361,9 @@ export const routeTree = rootRoute
     },
     "/connect/customers/": {
       "filePath": "connect/customers/index.tsx"
+    },
+    "/connect/gift-cards/": {
+      "filePath": "connect/gift-cards/index.tsx"
     },
     "/connect/invoices/": {
       "filePath": "connect/invoices/index.tsx"

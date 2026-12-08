@@ -17,10 +17,12 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/apis"
+	"github.com/pocketbase/pocketbase/daos"
 	"github.com/pocketbase/pocketbase/models"
 
 	// Import du package backend pour accéder à CreateCreditNote
 	"pocket-react/backend"
+	"pocket-react/backend/giftcards"
 	"pocket-react/backend/reports"
 )
 
@@ -51,6 +53,10 @@ type PosRefundInput struct {
 	RefundMethodLabel string                 `json:"refund_method_label"`
 	RefundedItems     []PosRefundedItemInput `json:"refunded_items"`
 	Reason            string                 `json:"reason"`
+	// Rendre l'avoir aux cartes cadeaux qui ont payé le ticket, au lieu de
+	// rendre de l'argent (09-cartes-cadeaux.md, §5.2). Le moyen enregistré
+	// devient « autre », libellé « Carte cadeau ».
+	RecreditGiftCard bool `json:"recredit_gift_card"`
 }
 
 type PosRefundedItemInput struct {
@@ -85,6 +91,10 @@ func RegisterCashRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 		}
 		if payload.RefundMethod == "" {
 			payload.RefundMethod = "autre"
+		}
+		if payload.RecreditGiftCard {
+			payload.RefundMethod = "autre"
+			payload.RefundMethodLabel = "Carte cadeau"
 		}
 
 		// 2) Vérifier que c'est bien un ticket POS
@@ -140,7 +150,20 @@ func RegisterCashRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			soldByID = info.AuthRecord.Id
 		}
 
-		result, err := backend.CreateCreditNote(dao, refundInput, soldByID)
+		// L'avoir et le recrédit des cartes s'écrivent ensemble ou pas du tout.
+		var result *backend.RefundResult
+		err = app.Dao().RunInTransaction(func(tx *daos.Dao) error {
+			var err error
+			result, err = backend.CreateCreditNote(tx, refundInput, soldByID)
+			if err != nil || !payload.RecreditGiftCard {
+				return err
+			}
+			return giftcards.RecrediterTicket(tx, orig, result.CreditNote.Id,
+				absFloat(result.CreditNote.GetFloat("total_ttc")), soldByID)
+		})
+		if _, nomme := giftcards.EstErreur(err); nomme {
+			return repondreRefusCarte(c, err)
+		}
 		if err != nil {
 			// Déterminer le type d'erreur
 			errMsg := err.Error()

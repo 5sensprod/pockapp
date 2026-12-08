@@ -37,7 +37,10 @@ import { type RefundTicketInput, useRefundTicket } from '@/lib/queries/invoices'
 import { usePocketBase } from '@/lib/use-pocketbase'
 import type { StockReclassificationItem } from './StockReclassificationDialog'
 
-type RefundMethod = 'especes' | 'cb' | 'cheque' | 'autre'
+// `carte_cadeau` n'est pas un moyen enregistré : il part en `autre` avec
+// `recredit_gift_card`, et le serveur rend l'avoir aux cartes du ticket
+// (09-cartes-cadeaux.md, §5.2).
+type RefundMethod = 'especes' | 'cb' | 'cheque' | 'autre' | 'carte_cadeau'
 type RefundType = 'full' | 'partial'
 
 export type InvoiceResponse = {
@@ -209,6 +212,38 @@ export function RefundTicketDialog(props: RefundTicketDialogProps) {
 		Record<number, ItemRefundInfo>
 	>({})
 	const [loadingRefundInfo, setLoadingRefundInfo] = useState(false)
+	// Ce que des cartes cadeaux ont payé sur ce ticket, lu dans leur journal.
+	// Zéro : l'option « Carte cadeau » n'est pas proposée.
+	const [payeParCartes, setPayeParCartes] = useState(0)
+
+	useEffect(() => {
+		if (!open || !ticket?.id) {
+			setPayeParCartes(0)
+			return
+		}
+		let cancelled = false
+		pb.collection('gift_card_movements')
+			.getFullList({
+				filter: pb.filter("invoice = {:t} && kind = 'utilisation'", {
+					t: ticket.id,
+				}),
+			})
+			.then((mvts: Array<{ amount: number }>) => {
+				if (!cancelled) {
+					setPayeParCartes(
+						Math.round(
+							mvts.reduce((s, m) => s - (Number(m.amount) || 0), 0) * 100,
+						) / 100,
+					)
+				}
+			})
+			.catch(() => {
+				if (!cancelled) setPayeParCartes(0)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [open, ticket?.id, pb])
 
 	const items = (ticket?.items || []) as any[]
 	const currency = ticket?.currency || 'EUR'
@@ -422,7 +457,8 @@ export function RefundTicketDialog(props: RefundTicketDialogProps) {
 		const base: RefundTicketInput = {
 			originalTicketId: ticket.id,
 			refundType: mode,
-			refundMethod: refundMethod,
+			refundMethod: refundMethod === 'carte_cadeau' ? 'autre' : refundMethod,
+			recreditGiftCard: refundMethod === 'carte_cadeau',
 			reason: globalReason.trim(),
 		}
 
@@ -532,10 +568,17 @@ export function RefundTicketDialog(props: RefundTicketDialogProps) {
 											<SelectItem value='cb'>CB</SelectItem>
 											<SelectItem value='cheque'>Chèque</SelectItem>
 											<SelectItem value='autre'>Autre</SelectItem>
+											{payeParCartes > 0 && (
+												<SelectItem value='carte_cadeau'>
+													Recréditer la carte cadeau
+												</SelectItem>
+											)}
 										</SelectContent>
 									</Select>
 									<div className='text-xs text-muted-foreground'>
-										Si espèces, une session ouverte est requise côté backend.
+										{refundMethod === 'carte_cadeau'
+											? `Rendu sur la carte, ${payeParCartes.toFixed(2)} € au plus (part payée par carte).`
+											: 'Si espèces, une session ouverte est requise côté backend.'}
 									</div>
 								</div>
 

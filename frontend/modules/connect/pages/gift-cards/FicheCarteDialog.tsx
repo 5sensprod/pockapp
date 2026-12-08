@@ -1,0 +1,303 @@
+// frontend/modules/connect/pages/gift-cards/FicheCarteDialog.tsx
+// La fiche d'une carte : son journal, et les gestes d'administrateur.
+//
+// Le solde affiché est celui que le serveur rend après chaque geste ; le
+// journal est la collection `gift_card_movements`, dont la somme EST le solde.
+
+import { Button } from '@/components/ui/button'
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+	type CarteCadeau,
+	type CarteCadeauRecord,
+	type MouvementCarte,
+	afficherCode,
+	dateCarte,
+	refusCarte,
+	statutEffectif,
+	useGesteCarte,
+	useMouvementsCarte,
+} from '@/lib/queries/gift-cards'
+import { Loader2 } from 'lucide-react'
+import { useState } from 'react'
+import { BadgeStatut, formatEuros } from './commun'
+
+const LIBELLES_MOUVEMENT: Record<MouvementCarte['kind'], string> = {
+	emission: 'Émission',
+	utilisation: 'Achat',
+	recredit: 'Recrédit (avoir)',
+	expiration: 'Expiration',
+	annulation: 'Annulation',
+	ajustement: 'Ajustement',
+	prolongation: 'Prolongation',
+}
+
+type Geste = 'cancel' | 'adjust' | 'extend'
+
+export function FicheCarteDialog({
+	carte,
+	jour,
+	estAdmin,
+	onClose,
+}: {
+	carte: CarteCadeauRecord
+	jour: string | null
+	estAdmin: boolean
+	onClose: () => void
+}) {
+	// Ce qu'un geste a rendu remplace la ligne de la liste, déjà périmée.
+	const [apres, setApres] = useState<CarteCadeau | null>(null)
+	const vue = {
+		...carte,
+		...(apres
+			? {
+					balance: apres.balance,
+					expires_on: apres.expires_on,
+					status: apres.status,
+				}
+			: {}),
+	}
+	const statut = statutEffectif(vue, jour)
+	const { data: mouvements = [], isLoading } = useMouvementsCarte(carte.id)
+
+	const [geste, setGeste] = useState<Geste | null>(null)
+	const [motif, setMotif] = useState('')
+	const [montant, setMontant] = useState('')
+	const [echeance, setEcheance] = useState('')
+	const [erreur, setErreur] = useState<string | null>(null)
+	const executer = useGesteCarte()
+
+	const ouvrir = (g: Geste) => {
+		setGeste(g)
+		setMotif('')
+		setMontant('')
+		setEcheance('')
+		setErreur(null)
+	}
+
+	const valider = async () => {
+		if (!geste) return
+		setErreur(null)
+		try {
+			const r = await executer.mutateAsync({
+				carteId: carte.id,
+				geste,
+				motif: motif.trim(),
+				montant:
+					geste === 'adjust'
+						? Number.parseFloat(montant.replace(',', '.')) || 0
+						: undefined,
+				expires_on: geste === 'extend' ? echeance : undefined,
+			})
+			setApres(r)
+			setGeste(null)
+		} catch (err) {
+			setErreur(refusCarte(err)?.message ?? (err as Error)?.message ?? 'Échec.')
+		}
+	}
+
+	return (
+		<Dialog open onOpenChange={(o) => !o && onClose()}>
+			<DialogContent className='sm:max-w-2xl'>
+				<DialogHeader>
+					<DialogTitle className='font-mono tracking-wide'>
+						{afficherCode(carte.code)}
+					</DialogTitle>
+					<DialogDescription>
+						{carte.origin === 'reprise'
+							? 'Carte papier reprise'
+							: `Vendue par ${carte.expand?.sale_document?.number ?? '—'}`}
+						{carte.expand?.customer?.name
+							? ` · ${carte.expand.customer.name}`
+							: ''}
+						{carte.buyer_email ? ` · ${carte.buyer_email}` : ''}
+					</DialogDescription>
+				</DialogHeader>
+
+				<div className='grid grid-cols-3 gap-3'>
+					<div className='rounded-md border p-3'>
+						<div className='text-xs text-muted-foreground'>Solde</div>
+						<div className='text-xl font-semibold tabular-nums'>
+							{formatEuros(vue.balance)}
+						</div>
+						<div className='text-xs text-muted-foreground'>
+							sur {formatEuros(carte.initial_amount)}
+						</div>
+					</div>
+					<div className='rounded-md border p-3'>
+						<div className='text-xs text-muted-foreground'>Statut</div>
+						<div className='mt-1'>
+							<BadgeStatut statut={statut} />
+						</div>
+					</div>
+					<div className='rounded-md border p-3'>
+						<div className='text-xs text-muted-foreground'>Valable</div>
+						<div className='text-sm'>
+							du {dateCarte(carte.issued_on)}
+							<br />
+							au{' '}
+							<span className='font-medium'>{dateCarte(vue.expires_on)}</span>
+						</div>
+					</div>
+				</div>
+
+				{carte.note && (
+					<p className='text-sm text-muted-foreground'>Note : {carte.note}</p>
+				)}
+
+				<div className='max-h-64 overflow-y-auto rounded-md border'>
+					{isLoading ? (
+						<div className='flex justify-center py-6'>
+							<Loader2 className='h-5 w-5 animate-spin text-muted-foreground' />
+						</div>
+					) : (
+						<table className='w-full text-sm'>
+							<thead className='bg-muted/40 text-left text-xs text-muted-foreground'>
+								<tr>
+									<th className='px-3 py-2 font-medium'>Date</th>
+									<th className='px-3 py-2 font-medium'>Mouvement</th>
+									<th className='px-3 py-2 font-medium'>Document</th>
+									<th className='px-3 py-2 text-right font-medium'>Montant</th>
+									<th className='px-3 py-2 text-right font-medium'>Solde</th>
+								</tr>
+							</thead>
+							<tbody>
+								{mouvements.map((m) => (
+									<tr key={m.id} className='border-t align-top'>
+										<td className='px-3 py-2 text-muted-foreground'>
+											{new Date(m.created).toLocaleString('fr-FR', {
+												dateStyle: 'short',
+												timeStyle: 'short',
+											})}
+										</td>
+										<td className='px-3 py-2'>
+											{LIBELLES_MOUVEMENT[m.kind]}
+											{m.reason && (
+												<div className='text-xs text-muted-foreground'>
+													{m.reason}
+												</div>
+											)}
+										</td>
+										<td className='px-3 py-2 font-mono text-xs'>
+											{m.expand?.invoice?.number ?? ''}
+										</td>
+										<td
+											className={`px-3 py-2 text-right tabular-nums ${m.amount < 0 ? 'text-destructive' : ''}`}
+										>
+											{m.amount === 0
+												? '—'
+												: `${m.amount > 0 ? '+' : ''}${formatEuros(m.amount)}`}
+										</td>
+										<td className='px-3 py-2 text-right tabular-nums'>
+											{formatEuros(m.balance_after)}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					)}
+				</div>
+
+				{estAdmin && statut !== 'annulee' && (
+					<div className='space-y-3 border-t pt-3'>
+						<div className='flex flex-wrap gap-2'>
+							<Button
+								size='sm'
+								variant={geste === 'adjust' ? 'default' : 'outline'}
+								onClick={() => ouvrir('adjust')}
+							>
+								Ajuster le solde
+							</Button>
+							<Button
+								size='sm'
+								variant={geste === 'extend' ? 'default' : 'outline'}
+								onClick={() => ouvrir('extend')}
+							>
+								Prolonger
+							</Button>
+							<Button
+								size='sm'
+								variant={geste === 'cancel' ? 'destructive' : 'outline'}
+								onClick={() => ouvrir('cancel')}
+							>
+								Annuler la carte
+							</Button>
+						</div>
+
+						{geste && (
+							<div className='space-y-2 rounded-md bg-muted/40 p-3'>
+								{geste === 'adjust' && (
+									<div className='space-y-1'>
+										<Label htmlFor='ajust'>
+											Montant (négatif pour retirer)
+										</Label>
+										<Input
+											id='ajust'
+											inputMode='decimal'
+											value={montant}
+											onChange={(e) => setMontant(e.target.value)}
+											placeholder='ex. 10 ou -5'
+										/>
+									</div>
+								)}
+								{geste === 'extend' && (
+									<div className='space-y-1'>
+										<Label htmlFor='echeance'>Nouvelle date de fin</Label>
+										<Input
+											id='echeance'
+											type='date'
+											value={echeance}
+											onChange={(e) => setEcheance(e.target.value)}
+										/>
+									</div>
+								)}
+								{geste === 'cancel' && (
+									<p className='text-sm'>
+										Le solde ({formatEuros(vue.balance)}) passe à zéro et la
+										carte ne pourra plus servir. Ce geste ne se défait pas.
+									</p>
+								)}
+								<div className='space-y-1'>
+									<Label htmlFor='motif'>Motif (obligatoire)</Label>
+									<Input
+										id='motif'
+										value={motif}
+										onChange={(e) => setMotif(e.target.value)}
+									/>
+								</div>
+								{erreur && <p className='text-sm text-destructive'>{erreur}</p>}
+								<div className='flex justify-end gap-2'>
+									<Button
+										size='sm'
+										variant='ghost'
+										onClick={() => setGeste(null)}
+									>
+										Fermer
+									</Button>
+									<Button
+										size='sm'
+										variant={geste === 'cancel' ? 'destructive' : 'default'}
+										onClick={() => void valider()}
+										disabled={motif.trim() === '' || executer.isPending}
+									>
+										{executer.isPending && (
+											<Loader2 className='mr-2 h-4 w-4 animate-spin' />
+										)}
+										Valider
+									</Button>
+								</div>
+							</div>
+						)}
+					</div>
+				)}
+			</DialogContent>
+		</Dialog>
+	)
+}

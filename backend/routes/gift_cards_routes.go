@@ -188,6 +188,45 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 		return c.JSON(http.StatusOK, versReponse(carte))
 	}, apis.RequireRecordAuth())
 
+	// ── Encours : la dette du magasin envers les porteurs (§6) ─────────────
+	// Calculé ici, pas sommé côté React : c'est le chiffre que le comptable
+	// demandera au bilan. Une carte compte si elle est active et que son
+	// échéance n'est pas passée au jour du serveur.
+	router.GET("/api/gift-cards/summary", func(c echo.Context) error {
+		societe := c.QueryParam("owner_company")
+		if societe == "" {
+			return apis.NewBadRequestError("owner_company requis", nil)
+		}
+		jour := jourCarte()
+		dans30, _ := time.Parse("2006-01-02", jour)
+		limite := dans30.AddDate(0, 0, 30).Format("2006-01-02")
+
+		var r struct {
+			Encours   float64 `db:"encours" json:"encours"`
+			Actives   int     `db:"actives" json:"actives"`
+			Expirent  int     `db:"expirent" json:"expirent_30j"`
+			ExpirentM float64 `db:"expirent_montant" json:"expirent_30j_montant"`
+		}
+		err := app.Dao().DB().NewQuery(`
+			SELECT
+				COALESCE(SUM(balance), 0) AS encours,
+				COUNT(*) AS actives,
+				COALESCE(SUM(CASE WHEN expires_on <= {:limite} THEN 1 ELSE 0 END), 0) AS expirent,
+				COALESCE(SUM(CASE WHEN expires_on <= {:limite} THEN balance ELSE 0 END), 0) AS expirent_montant
+			FROM gift_cards
+			WHERE owner_company = {:societe} AND status = 'active' AND expires_on >= {:jour}
+		`).Bind(map[string]any{"societe": societe, "jour": jour, "limite": limite}).One(&r)
+		if err != nil {
+			return apis.NewApiError(http.StatusInternalServerError, "Encours illisible", err)
+		}
+		r.Encours = roundAmount(r.Encours)
+		r.ExpirentM = roundAmount(r.ExpirentM)
+		return c.JSON(http.StatusOK, map[string]any{
+			"jour": jour, "encours": r.Encours, "actives": r.Actives,
+			"expirent_30j": r.Expirent, "expirent_30j_montant": r.ExpirentM,
+		})
+	}, apis.RequireRecordAuth())
+
 	// ── Vente d'une carte ───────────────────────────────────────────────────
 	router.POST("/api/gift-cards/sell", func(c echo.Context) error {
 		var in GiftCardSaleInput

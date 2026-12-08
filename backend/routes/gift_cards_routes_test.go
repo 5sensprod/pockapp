@@ -78,6 +78,7 @@ func nouveauBancCartes(t *testing.T) *bancCartes {
 	}
 	RegisterPosRoutes(app, routeur)
 	RegisterGiftCardRoutes(app, routeur)
+	RegisterCashRoutes(app, routeur)
 
 	jeton, err := tokens.NewRecordAuthToken(app, vendeur)
 	if err != nil {
@@ -156,9 +157,11 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 	}
 
 	// 2. Un ticket de 30 € payé entièrement par la carte.
-	if statut, rep := b.post(t, "/api/pos/ticket", b.ticket(code, 30, 30)); statut != http.StatusCreated {
+	statut, rep = b.post(t, "/api/pos/ticket", b.ticket(code, 30, 30))
+	if statut != http.StatusCreated {
 		t.Fatalf("ticket payé par carte : %d %v", statut, rep)
 	}
+	ticketCarte := rep["ticket"].(map[string]any)["id"].(string)
 
 	// 3. Un ticket de 40 € dont 25 € par la carte : il n'en reste que 20.
 	statut, rep = b.post(t, "/api/pos/ticket", b.ticket(code, 40, 25))
@@ -203,5 +206,65 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 	})
 	if statut != http.StatusBadRequest || rep["code"] != "moyen_refuse" {
 		t.Fatalf("carte payée par carte : %d %v", statut, rep)
+	}
+
+	// 8. Un ticket payé en CB ne se rembourse pas sur une carte — et l'avoir
+	//    refusé n'est pas écrit.
+	ticketCBCorps := b.ticket(code, 12, 0)
+	ticketCBCorps["payments"] = []map[string]any{{"method_code": "card", "method_label": "Carte bancaire",
+		"accounting_category": "card", "amount": 12}}
+	statut, rep = b.post(t, "/api/pos/ticket", ticketCBCorps)
+	if statut != http.StatusCreated {
+		t.Fatalf("ticket CB : %d %v", statut, rep)
+	}
+	ticketCB := rep["ticket"].(map[string]any)["id"].(string)
+	statut, rep = b.post(t, "/api/pos/refund", map[string]any{
+		"original_ticket_id": ticketCB, "refund_type": "full", "reason": "essai",
+		"recredit_gift_card": true,
+	})
+	if statut != http.StatusConflict || rep["code"] != "recredit_impossible" {
+		t.Fatalf("recrédit d'un ticket CB : %d %v", statut, rep)
+	}
+	if n := b.compter(t, "invoice_type = 'credit_note'"); n != 0 {
+		t.Fatalf("%d avoirs écrits alors que le recrédit a été refusé", n)
+	}
+
+	// 9. L'avoir du ticket de 30 € payé par carte rend 30 € à la carte.
+	statut, rep = b.post(t, "/api/pos/refund", map[string]any{
+		"original_ticket_id": ticketCarte, "refund_type": "full", "reason": "retour",
+		"recredit_gift_card": true,
+	})
+	if statut != http.StatusCreated {
+		t.Fatalf("avoir recrédité : %d %v", statut, rep)
+	}
+	avoir := rep["credit_note"].(map[string]any)
+	if avoir["refund_method"] != "autre" || avoir["payment_method_label"] != "Carte cadeau" {
+		t.Fatalf("avoir : moyen %v, libellé %v", avoir["refund_method"], avoir["payment_method_label"])
+	}
+	final, _ = b.app.Dao().FindRecordById("gift_cards", final.Id)
+	if final.GetFloat("balance") != 50 {
+		t.Fatalf("solde après recrédit %.2f, attendu 50", final.GetFloat("balance"))
+	}
+	// 9 bis. Le filtre de recherche de la page /connect/gift-cards
+	//        (useCartesCadeaux, frontend/lib/queries/gift-cards.ts) est
+	//        accepté et retrouve la carte par un morceau de son code.
+	trouvees, err := b.app.Dao().FindRecordsByFilter("gift_cards",
+		"owner_company = {:societe} && status = 'active' && expires_on >= {:jour} && "+
+			"(code ~ {:code} || customer.name ~ {:texte} || buyer_email ~ {:texte} || note ~ {:texte})",
+		"-created", 200, 0,
+		map[string]any{"societe": b.societe, "jour": "2026-01-01", "code": final.GetString("code")[:6], "texte": "x"})
+	if err != nil || len(trouvees) != 1 {
+		t.Fatalf("filtre de la page : %d cartes, %v", len(trouvees), err)
+	}
+
+	// 10. L'encours relu par le serveur : une carte active de 50 €.
+	req := httptest.NewRequest(http.MethodGet, "/api/gift-cards/summary?owner_company="+b.societe, nil)
+	req.Header.Set("Authorization", b.jeton)
+	enr := httptest.NewRecorder()
+	b.routeur.ServeHTTP(enr, req)
+	var encours map[string]any
+	_ = json.Unmarshal(enr.Body.Bytes(), &encours)
+	if enr.Code != http.StatusOK || encours["encours"].(float64) != 50 || encours["actives"].(float64) != 1 {
+		t.Fatalf("encours : %d %v", enr.Code, encours)
 	}
 }
