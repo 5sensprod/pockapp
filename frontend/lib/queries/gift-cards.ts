@@ -129,12 +129,15 @@ export interface CarteCadeauRecord {
 	origin: 'vente'
 	buyer_email?: string
 	note?: string
+	/** Nom du vendeur, gardé à la vente. */
+	seller_name?: string
 	customer?: string
 	sale_document?: string
 	created: string
 	expand?: {
 		customer?: { id: string; name: string }
 		sale_document?: { id: string; number: string }
+		created_by?: { id: string; name?: string; email?: string }
 	}
 }
 
@@ -258,7 +261,7 @@ export function useCartesCadeaux(params: {
 						texte: recherche.trim(),
 					}),
 					sort: '-created',
-					expand: 'customer,sale_document',
+					expand: 'customer,sale_document,created_by',
 				})
 		},
 	})

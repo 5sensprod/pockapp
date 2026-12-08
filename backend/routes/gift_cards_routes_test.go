@@ -146,6 +146,12 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 	if carte["balance"].(float64) != 50 || rep["change"].(float64) != 10 {
 		t.Fatalf("vente : solde %v, monnaie %v", carte["balance"], rep["change"])
 	}
+	// Le vendeur est gardé SUR la carte : la règle de `users` ne laisse pas
+	// un collègue lire son compte.
+	enCarte, err := b.app.Dao().FindRecordById("gift_cards", carte["id"].(string))
+	if err != nil || enCarte.GetString("seller_name") != "vendeur@test.local" {
+		t.Fatalf("vendeur gardé : %q (%v)", enCarte.GetString("seller_name"), err)
+	}
 	doc, err := b.app.Dao().FindRecordById("invoices", rep["document_id"].(string))
 	if err != nil {
 		t.Fatal(err)

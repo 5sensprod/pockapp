@@ -190,3 +190,24 @@ func contientValeur(valeurs []string, v string) bool {
 	}
 	return false
 }
+
+// AddSellerNameToGiftCards garde le NOM du vendeur sur la carte, au moment de
+// la vente. La relation `created_by` ne suffit pas : la règle de lecture de
+// `users` (`id = @request.auth.id`) ne laisse un vendeur lire que son propre
+// compte, et la fiche d'une carte vendue par un collègue n'aurait affiché
+// personne. Idempotente.
+func AddSellerNameToGiftCards(app *pocketbase.PocketBase) error {
+	col, err := app.Dao().FindCollectionByNameOrId("gift_cards")
+	if err != nil {
+		return err
+	}
+	if col.Schema.GetFieldByName("seller_name") != nil {
+		return nil
+	}
+	col.Schema.AddField(&schema.SchemaField{
+		Name:    "seller_name",
+		Type:    schema.FieldTypeText,
+		Options: &schema.TextOptions{Max: types.Pointer(200)},
+	})
+	return app.Dao().SaveCollection(col)
+}

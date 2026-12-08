@@ -236,6 +236,13 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 		}
 		montant := roundAmount(in.Amount)
 		user := idUtilisateur(c)
+		nomVendeur := ""
+		if u := utilisateur(c); u != nil {
+			nomVendeur = u.GetString("name")
+			if nomVendeur == "" {
+				nomVendeur = u.Email()
+			}
+		}
 		jour := jourCarte()
 
 		var carte, document *models.Record
@@ -320,6 +327,7 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 				SaleDocument: document.Id,
 				Note:         in.Note,
 				CreatedBy:    user,
+				VendeurNom:   nomVendeur,
 			})
 			if err != nil {
 				return err

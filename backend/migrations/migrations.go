@@ -194,6 +194,9 @@ func RunMigrations(app *pocketbase.PocketBase) error {
 		// 31. Le détail des paiements d'un ticket : la route l'écrivait dans
 		// un champ absent du schéma, ignoré sans erreur.
 		AddPaymentsToInvoices,
+
+		// 32. Le nom du vendeur gardé sur la carte cadeau, au moment de la vente.
+		AddSellerNameToGiftCards,
 	}
 
 	for _, migrate := range migrations {

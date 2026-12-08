@@ -66,6 +66,11 @@ export function FicheCarteDialog({
 			: {}),
 	}
 	const statut = statutEffectif(vue, jour)
+	const vendeur =
+		carte.seller_name ||
+		carte.expand?.created_by?.name ||
+		carte.expand?.created_by?.email ||
+		''
 	const { data: mouvements = [], isLoading } = useMouvementsCarte(carte.id)
 
 	const [geste, setGeste] = useState<Geste | null>(null)
@@ -113,7 +118,11 @@ export function FicheCarteDialog({
 						{afficherCode(carte.code)}
 					</DialogTitle>
 					<DialogDescription>
-						{`Vendue par ${carte.expand?.sale_document?.number ?? '—'}`}
+						Vendue le {dateCarte(carte.issued_on)}
+						{vendeur ? ` par ${vendeur}` : ''}
+						{carte.expand?.sale_document?.number
+							? ` · encaissement ${carte.expand.sale_document.number}`
+							: ''}
 						{carte.expand?.customer?.name
 							? ` · ${carte.expand.customer.name}`
 							: ''}

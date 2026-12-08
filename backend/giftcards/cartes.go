@@ -105,6 +105,8 @@ type Emission struct {
 	SaleDocument string
 	Note         string
 	CreatedBy    string
+	// VendeurNom est gardé tel quel sur la carte (`seller_name`).
+	VendeurNom string
 }
 
 // Emettre crée une carte et son mouvement `emission`.
@@ -165,6 +167,7 @@ func Emettre(dao *daos.Dao, e Emission) (*models.Record, error) {
 	carte.Set("sale_document", e.SaleDocument)
 	carte.Set("note", e.Note)
 	carte.Set("created_by", e.CreatedBy)
+	carte.Set("seller_name", e.VendeurNom)
 
 	if err := ecrire(dao, carte, "emission", montant, e.SaleDocument, "", e.CreatedBy); err != nil {
 		return nil, err
