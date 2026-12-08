@@ -30,8 +30,13 @@ type VendeurTotal struct {
 	Creances       float64 `json:"creances"`
 	Acomptes       float64 `json:"acomptes"`
 	Remboursements float64 `json:"remboursements"`
-	Encaisse       float64 `json:"encaisse"`
-	NbDocuments    int     `json:"nb_documents"`
+	// Cartes cadeaux (contrat 9) : vendues (ligne 5), et les deux parts qui
+	// corrigent l'encaissé — attribuées à l'auteur du ticket ou de l'avoir.
+	CartesVendues      float64 `json:"cartes_vendues"`
+	RegleParCartes     float64 `json:"regle_par_cartes"`
+	RecrediteSurCartes float64 `json:"recredite_sur_cartes"`
+	Encaisse           float64 `json:"encaisse"`
+	NbDocuments        int     `json:"nb_documents"`
 }
 
 // auteurDocument : cashier_id, sinon sold_by, sinon "" (non attribué).
@@ -93,10 +98,24 @@ func (c *cumulVendeurs) ajouter(id string, ligne LigneZ, montant float64) {
 		v.Acomptes += montant
 	case LigneRemboursements:
 		v.Remboursements += montant
+	case LigneCartesCadeaux:
+		v.CartesVendues += montant
 	default:
 		return
 	}
 	v.NbDocuments++
+}
+
+// cartes porte sur un auteur les parts réglée et recréditée par cartes d'un
+// document déjà compté (z_cartes.go). Ce n'est pas un document de plus.
+func (c *cumulVendeurs) cartes(id string, reglee, recreditee float64) {
+	v, ok := c.m[id]
+	if !ok {
+		v = &VendeurTotal{ID: id, Nom: c.nom(id)}
+		c.m[id] = v
+	}
+	v.RegleParCartes += reglee
+	v.RecrediteSurCartes += recreditee
 }
 
 // liste : arrondie, Encaissé calculé comme dans le journal, le plus gros en tête.
@@ -107,7 +126,11 @@ func (c *cumulVendeurs) liste() []VendeurTotal {
 		v.Creances = roundAmount(v.Creances)
 		v.Acomptes = roundAmount(v.Acomptes)
 		v.Remboursements = roundAmount(v.Remboursements)
-		v.Encaisse = roundAmount(v.VentesDuJour + v.Creances + v.Acomptes - v.Remboursements)
+		v.CartesVendues = roundAmount(v.CartesVendues)
+		v.RegleParCartes = roundAmount(v.RegleParCartes)
+		v.RecrediteSurCartes = roundAmount(v.RecrediteSurCartes)
+		v.Encaisse = roundAmount(v.VentesDuJour + v.Creances + v.Acomptes - v.Remboursements +
+			v.CartesVendues - v.RegleParCartes + v.RecrediteSurCartes)
 		out = append(out, *v)
 	}
 	sort.Slice(out, func(i, k int) bool {

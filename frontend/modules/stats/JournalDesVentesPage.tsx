@@ -184,12 +184,31 @@ export function JournalDesVentesPage() {
 								valeur={totaux.remboursements}
 								deduction
 							/>
+							{((totaux.cartes_vendues ?? 0) > 0 ||
+								(totaux.regle_par_cartes ?? 0) > 0) && (
+								<Grandeur
+									libelle='Cartes cadeaux vendues'
+									valeur={totaux.cartes_vendues ?? 0}
+									precision={[
+										(totaux.regle_par_cartes ?? 0) > 0
+											? `− ${euros(totaux.regle_par_cartes ?? 0)} réglés par cartes`
+											: '',
+										(totaux.recredite_sur_cartes ?? 0) > 0
+											? `+ ${euros(totaux.recredite_sur_cartes ?? 0)} remboursés sur cartes`
+											: '',
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								/>
+							)}
 						</div>
 						<p className='text-xs text-muted-foreground'>
-							Seules les ventes du jour sont du chiffre d'affaires. Les trois
-							autres lignes sont de l'argent encaissé : leur TVA relève de la
-							période d'exigibilité du document d'origine, ou ne leur revient
-							pas.
+							Seules les ventes du jour sont du chiffre d'affaires. Les autres
+							lignes sont de l'argent encaissé : leur TVA relève de la période
+							d'exigibilité du document d'origine, ou ne leur revient pas. Une
+							carte cadeau vendue n'a pas de TVA : elle sera due quand la carte
+							paiera des articles. La part d'un achat réglée par carte, déjà
+							encaissée à la vente de la carte, n'est pas comptée deux fois.
 						</p>
 						{(totaux.par_vendeur?.length ?? 0) > 0 && (
 							<>
@@ -333,6 +352,7 @@ function LigneJournee({
 							valeur={jour.remboursements}
 							deduction
 						/>
+						<Colonne libelle='Cartes' valeur={jour.cartes_vendues ?? 0} />
 					</div>
 
 					<div className='text-right shrink-0 w-32'>
@@ -374,7 +394,9 @@ function LigneJournee({
 										{doc.heure}
 									</span>
 									<Badge variant='outline' className='text-xs shrink-0'>
-										{doc.nature}
+										{doc.nature === 'carte_cadeau'
+											? 'carte cadeau'
+											: doc.nature}
 									</Badge>
 									<span className='font-mono text-xs shrink-0'>
 										{doc.number}

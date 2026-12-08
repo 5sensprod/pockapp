@@ -382,6 +382,7 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 			if p := partsCartes[inv.Id]; p > 0 {
 				cartes.Recreditees += p
 				collectedByMethod[rm] += p
+				vendeurs.cartes(auteurDe(inv), 0, p)
 			}
 			continue
 		}
@@ -437,6 +438,7 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 		if p := partsCartes[inv.Id]; p > 0 {
 			cartes.Reglees += p
 			collectedByMethod[method] -= p
+			vendeurs.cartes(auteurDe(inv), p, 0)
 		}
 
 		vatBreakdown := inv.Get("vat_breakdown")
@@ -452,6 +454,7 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 		ttc := vente.GetFloat("total_ttc")
 		cartes.Vendues.ajouter(ttc)
 		collectedByMethod[libelleMoyenPaiement(vente)] += ttc
+		vendeurs.ajouter(auteurDe(vente), LigneCartesCadeaux, ttc)
 	}
 	cartes.arrondir()
 

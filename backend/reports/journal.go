@@ -74,7 +74,12 @@ type JournalJour struct {
 	Creances       float64 `json:"creances"`
 	Acomptes       float64 `json:"acomptes"`
 	Remboursements float64 `json:"remboursements"`
-	Encaisse       float64 `json:"encaisse"`
+	// Cartes cadeaux (contrat 9, z_cartes.go) : ligne 5, TTC seul, puis les
+	// deux parts qui corrigent l'encaissé — comme dans le Z.
+	CartesVendues      float64 `json:"cartes_vendues"`
+	RegleParCartes     float64 `json:"regle_par_cartes"`
+	RecrediteSurCartes float64 `json:"recredite_sur_cartes"`
+	Encaisse           float64 `json:"encaisse"`
 
 	VentesHT  float64 `json:"ventes_ht"`
 	VentesTVA float64 `json:"ventes_tva"`
@@ -106,15 +111,18 @@ type JournalJour struct {
 
 // JournalTotaux cumule la période affichée.
 type JournalTotaux struct {
-	VentesDuJour   float64 `json:"ventes_du_jour"`
-	Creances       float64 `json:"creances"`
-	Acomptes       float64 `json:"acomptes"`
-	Remboursements float64 `json:"remboursements"`
-	Encaisse       float64 `json:"encaisse"`
-	VentesHT       float64 `json:"ventes_ht"`
-	VentesTVA      float64 `json:"ventes_tva"`
-	NbDocuments    int     `json:"nb_documents"`
-	NbJours        int     `json:"nb_jours"`
+	VentesDuJour       float64 `json:"ventes_du_jour"`
+	Creances           float64 `json:"creances"`
+	Acomptes           float64 `json:"acomptes"`
+	Remboursements     float64 `json:"remboursements"`
+	CartesVendues      float64 `json:"cartes_vendues"`
+	RegleParCartes     float64 `json:"regle_par_cartes"`
+	RecrediteSurCartes float64 `json:"recredite_sur_cartes"`
+	Encaisse           float64 `json:"encaisse"`
+	VentesHT           float64 `json:"ventes_ht"`
+	VentesTVA          float64 `json:"ventes_tva"`
+	NbDocuments        int     `json:"nb_documents"`
+	NbJours            int     `json:"nb_jours"`
 
 	// ParVendeur : le détail de la période par utilisateur. La somme de leurs
 	// colonnes égale les totaux ci-dessus ; les documents sans auteur sont dans
@@ -209,6 +217,9 @@ func JournalDesVentes(
 			j.Remboursements += montant
 			moyen = libelleMoyenRemboursement(inv)
 			j.ParMoyen[moyen] -= montant
+		case LigneCartesCadeaux:
+			j.CartesVendues += montant
+			j.ParMoyen[moyen] += montant
 		default:
 			return
 		}
@@ -246,13 +257,29 @@ func JournalDesVentes(
 	// couverture[jour][sessionID] : les sessions ayant produit les tickets du
 	// jour. C'est par elles que se lit l'état de clôture.
 	couverture := make(map[string]map[string]bool)
+	// Ce que les cartes cadeaux ont payé ou reçu, par document (z_cartes.go).
+	partsCartes := partsCartesDeLaPeriode(dao, ownerCompany, borneBasse, borneHaute)
 	for _, inv := range tickets {
 		jour := jourDe(inv.GetString("date"))
 		if inv.GetString("invoice_type") == "credit_note" {
 			ajouter(jour, LigneRemboursements, abs(inv.GetFloat("total_ttc")), inv, "avoir")
+			// La part recréditée sur une carte n'est pas sortie du tiroir.
+			if p := partsCartes[inv.Id]; p > 0 {
+				j := obtenir(jour)
+				j.RecrediteSurCartes += p
+				j.ParMoyen[libelleMoyenRemboursement(inv)] += p
+				vendeurs.cartes(auteurDocument(inv), 0, p)
+			}
 			continue
 		}
 		ajouter(jour, LigneVentesDuJour, inv.GetFloat("total_ttc"), inv, "ticket")
+		// La part payée par carte a été encaissée à la vente de la carte.
+		if p := partsCartes[inv.Id]; p > 0 {
+			j := obtenir(jour)
+			j.RegleParCartes += p
+			j.ParMoyen[libelleMoyenPaiement(inv)] -= p
+			vendeurs.cartes(auteurDocument(inv), p, 0)
+		}
 
 		j := obtenir(jour)
 		j.NbTickets++
@@ -314,6 +341,22 @@ func JournalDesVentes(
 		}
 	}
 
+	// ─── 3 bis. Cartes cadeaux vendues, par leur paid_at (contrat 9) ───────
+	// Ligne 5, TTC seul : une carte vendue n'est pas du chiffre d'affaires.
+	ventesCartes, err := dao.FindRecordsByFilter(
+		"invoices",
+		"owner_company = {:co} && invoice_type = 'gift_card_sale' && status != 'draft' && "+
+			"paid_at >= {:du} && paid_at < {:au}",
+		"paid_at", 0, 0,
+		dbx.Params{"co": ownerCompany, "du": borneBasse, "au": borneHaute},
+	)
+	if err == nil {
+		for _, inv := range ventesCartes {
+			ajouter(jourDe(inv.GetString("paid_at")), LigneCartesCadeaux,
+				inv.GetFloat("total_ttc"), inv, "carte_cadeau")
+		}
+	}
+
 	// ─── 4. Les rapports qui couvrent chaque journée ────────────────────────
 	// Par les sessions, jamais par la date : voir le commentaire de ZNumbers.
 	for jour, sessions := range couverture {
@@ -354,10 +397,14 @@ func JournalDesVentes(
 		j.Creances = roundAmount(j.Creances)
 		j.Acomptes = roundAmount(j.Acomptes)
 		j.Remboursements = roundAmount(j.Remboursements)
+		j.CartesVendues = roundAmount(j.CartesVendues)
+		j.RegleParCartes = roundAmount(j.RegleParCartes)
+		j.RecrediteSurCartes = roundAmount(j.RecrediteSurCartes)
 		j.VentesHT = roundAmount(j.VentesHT)
 		j.VentesTVA = roundAmount(j.VentesTVA)
 		j.Encaisse = roundAmount(
-			j.VentesDuJour + j.Creances + j.Acomptes - j.Remboursements,
+			j.VentesDuJour + j.Creances + j.Acomptes - j.Remboursements +
+				j.CartesVendues - j.RegleParCartes + j.RecrediteSurCartes,
 		)
 		for k, v := range j.ParMoyen {
 			j.ParMoyen[k] = roundAmount(v)
@@ -367,6 +414,9 @@ func JournalDesVentes(
 		totaux.Creances += j.Creances
 		totaux.Acomptes += j.Acomptes
 		totaux.Remboursements += j.Remboursements
+		totaux.CartesVendues += j.CartesVendues
+		totaux.RegleParCartes += j.RegleParCartes
+		totaux.RecrediteSurCartes += j.RecrediteSurCartes
 		totaux.Encaisse += j.Encaisse
 		totaux.VentesHT += j.VentesHT
 		totaux.VentesTVA += j.VentesTVA
@@ -385,6 +435,9 @@ func JournalDesVentes(
 	totaux.Creances = roundAmount(totaux.Creances)
 	totaux.Acomptes = roundAmount(totaux.Acomptes)
 	totaux.Remboursements = roundAmount(totaux.Remboursements)
+	totaux.CartesVendues = roundAmount(totaux.CartesVendues)
+	totaux.RegleParCartes = roundAmount(totaux.RegleParCartes)
+	totaux.RecrediteSurCartes = roundAmount(totaux.RecrediteSurCartes)
 	totaux.Encaisse = roundAmount(totaux.Encaisse)
 	totaux.VentesHT = roundAmount(totaux.VentesHT)
 	totaux.VentesTVA = roundAmount(totaux.VentesTVA)

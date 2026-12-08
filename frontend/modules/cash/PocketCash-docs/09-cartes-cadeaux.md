@@ -441,8 +441,11 @@ l'impression de la carte (§7), les e-mails (§8, lot 3).
   migration : comme `deposits_vat`, ils vivent dans `full_report`.
 - **Les Z antérieurs ne sont pas rejoués.** Affichage : `cartesDuRapport` /
   `estZAvecCartesCadeaux` (`cash.types.ts`), `QuatreLignesCard`, `ZReportPDF`.
-- Limite : le journal des ventes (`/api/reports/journal`) ne montre pas encore
-  les ventes de cartes.
+- **Journal des ventes** (`/api/reports/journal`, même jour) : mêmes trois
+  règles, par JOUR et non par session — ventes de cartes par leur `paid_at`,
+  parts réglées et recréditées par la date du ticket ou de l'avoir
+  (`partsCartesDeLaPeriode`). Le cumul par vendeur (`vendeurs.go`, partagé
+  avec le X) porte les cartes aussi : ses encaissés égalent toujours le total.
 
 Gardien : `backend/reports/z_cartes_test.go` — une journée complète au
 centime (vente de 50 € en espèces, ticket de 30 € payé par carte, ticket de

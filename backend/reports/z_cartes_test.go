@@ -137,6 +137,36 @@ func TestLesCartesCadeauxDansLeZ(t *testing.T) {
 	if z.CollectedByMethod["Espèces"] != 50 || z.CollectedByMethod["Carte cadeau"] != 0 {
 		t.Fatalf("ventilation : %v", z.CollectedByMethod)
 	}
+	// Le journal des ventes, qui prend les documents par leur JOUR, dit la
+	// même chose que le Z ; ses ventilations égalent son encaissé.
+	jours, totaux, err := JournalDesVentes(app, societeDeTest, jour, jour)
+	if err != nil || len(jours) != 1 {
+		t.Fatalf("journal : %d jour(s), %v", len(jours), err)
+	}
+	if totaux.CartesVendues != 50 || totaux.RegleParCartes != 45 ||
+		totaux.RecrediteSurCartes != 30 || totaux.Encaisse != 75 || totaux.VentesDuJour != 70 {
+		t.Fatalf("journal : ventes %.2f, cartes %.2f, réglé %.2f, recrédité %.2f, encaissé %.2f",
+			totaux.VentesDuJour, totaux.CartesVendues, totaux.RegleParCartes,
+			totaux.RecrediteSurCartes, totaux.Encaisse)
+	}
+	parMoyen, parVendeur := 0.0, 0.0
+	for _, v := range jours[0].ParMoyen {
+		parMoyen += v
+	}
+	for _, v := range totaux.ParVendeur {
+		parVendeur += v.Encaisse
+	}
+	if roundAmount(parMoyen) != 75 || roundAmount(parVendeur) != 75 {
+		t.Fatalf("journal : par moyen %.2f, par vendeur %.2f, attendu 75 et 75", parMoyen, parVendeur)
+	}
+	carteCitee := false
+	for _, d := range jours[0].Documents {
+		carteCitee = carteCitee || (d.Number == "CAD-2026-000001" && d.Nature == "carte_cadeau")
+	}
+	if !carteCitee {
+		t.Fatal("le journal ne cite pas la vente de la carte")
+	}
+
 	// La vente de la carte est citée parmi les pièces du Z, en ligne 5.
 	trouvee := false
 	for _, d := range z.SalesDocuments {

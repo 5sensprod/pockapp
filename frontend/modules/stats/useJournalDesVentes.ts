@@ -17,7 +17,7 @@ import { useQuery } from '@tanstack/react-query'
 export interface JournalDocument {
 	id: string
 	number: string
-	/** ticket, facture, acompte, solde, avoir */
+	/** ticket, facture, acompte, solde, avoir, carte_cadeau */
 	nature: string
 	/** le libellé de la ligne du contrat à laquelle le document appartient */
 	ligne: string
@@ -35,6 +35,11 @@ export interface JournalJour {
 	creances: number
 	acomptes: number
 	remboursements: number
+	/** Cartes cadeaux (contrat 9) : vendues (ligne 5, hors CA), puis les deux
+	 *  parts qui corrigent l'encaissé. Absents d'un serveur ancien. */
+	cartes_vendues?: number
+	regle_par_cartes?: number
+	recredite_sur_cartes?: number
 	encaisse: number
 	ventes_ht: number
 	ventes_tva: number
@@ -72,6 +77,11 @@ export interface JournalTotaux {
 	creances: number
 	acomptes: number
 	remboursements: number
+	/** Cartes cadeaux (contrat 9) : vendues (ligne 5, hors CA), puis les deux
+	 *  parts qui corrigent l'encaissé. Absents d'un serveur ancien. */
+	cartes_vendues?: number
+	regle_par_cartes?: number
+	recredite_sur_cartes?: number
 	encaisse: number
 	ventes_ht: number
 	ventes_tva: number

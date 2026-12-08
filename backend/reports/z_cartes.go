@@ -96,3 +96,27 @@ func (c *cartesDuJour) arrondir() {
 func (c *cartesDuJour) ajustementEncaisse() float64 {
 	return c.Vendues.TTC - c.Reglees + c.Recreditees
 }
+
+// partsCartesDeLaPeriode est partsCartesDeLaSession pour le journal des
+// ventes, qui prend les documents par leur JOUR et non par leur session :
+// les parts des documents de l'entreprise datés de [debut, fin[.
+func partsCartesDeLaPeriode(dao *daos.Dao, societe, debut, fin string) map[string]float64 {
+	parts := map[string]float64{}
+	if _, err := dao.FindCollectionByNameOrId("gift_card_movements"); err != nil {
+		return parts
+	}
+	mvts, err := dao.FindRecordsByFilter("gift_card_movements",
+		"invoice.owner_company = {:co} && invoice.date >= {:du} && invoice.date < {:au} && "+
+			"(kind = 'utilisation' || kind = 'recredit')",
+		"", 0, 0, dbx.Params{"co": societe, "du": debut, "au": fin})
+	if err != nil {
+		return parts
+	}
+	for _, m := range mvts {
+		parts[m.GetString("invoice")] += abs(m.GetFloat("amount"))
+	}
+	for k, v := range parts {
+		parts[k] = roundAmount(v)
+	}
+	return parts
+}
