@@ -328,6 +328,7 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 		id: 'cartes-cadeaux-vendre',
 		date: '2026-12-08',
 		theme: 'caisse',
+		capture: 'cartes-cadeaux-vendre.jpg',
 		titre: 'Vendre une carte cadeau',
 		resume:
 			'Une carte cadeau a un code unique et un solde qui diminue à chaque achat. Elle se vend au terminal ou depuis la page Cartes cadeaux.',
@@ -348,6 +349,7 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 		id: 'cartes-cadeaux-payer',
 		date: '2026-12-08',
 		theme: 'caisse',
+		capture: 'cartes-cadeaux-payer.jpg',
 		titre: 'Payer avec une carte cadeau',
 		resume:
 			'Au paiement, le moyen « Carte cadeau » demande le code de la carte, affiche son solde et ne débite que ce qu’elle contient.',
@@ -367,6 +369,7 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 		id: 'cartes-cadeaux-suivre',
 		date: '2026-12-08',
 		theme: 'caisse',
+		capture: 'cartes-cadeaux-suivre.jpg',
 		titre: 'Suivre les cartes cadeaux',
 		resume:
 			'La page Cartes cadeaux liste les cartes, leur solde et leur échéance, avec ce que le magasin doit encore aux porteurs.',
@@ -385,6 +388,7 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 		id: 'cartes-cadeaux-emails',
 		date: '2026-12-08',
 		theme: 'caisse',
+		capture: 'cartes-cadeaux-emails.jpg',
 		titre: 'E-mails et remboursement sur la carte',
 		resume:
 			'Le client reçoit un e-mail à l’achat de la carte, le décompte après chaque achat, et un rappel un mois avant la fin.',
