@@ -216,7 +216,7 @@ ne sont pas rejoués** : aucun ne porte de `gift_card_sale`, et les paiements
 « Carte cadeau » déjà scellés se relisent sous leur version (même arbitrage que
 le contrat 8).
 
-### 5.4 Les cartes qui circulent déjà
+### 5.4 Les cartes qui circulent déjà — retiré le 8 décembre 2026 — ABANDONNÉ
 
 Le magasin a peut-être vendu des cartes papier, encaissées par un moyen
 quelconque. Elles ne sont dans aucune base. Une **reprise manuelle** (admin) :
@@ -267,7 +267,7 @@ avait déjà la chaîne d'impression d'étiquettes produit (`render-product-labe
 Code 128 (`AXE` + code) et code lisible — à coller sur une carte physique déjà
 imprimée (décision du propriétaire, même jour : ni valeur, ni date, ni QR) ; largeur du rouleau et marge
 d'entraînement demandées au pilote. Dialogue `ImprimerCarteDialog.tsx`, ouvert
-à la fin de la vente, à la fin d'une reprise, et depuis la fiche
+à la fin de la vente et depuis la fiche
 (« Réimprimer l'étiquette », carte active seulement). Pas de PocketStick.
 
 ## 8. Les e-mails — par le SMTP déjà en place
@@ -312,7 +312,7 @@ déclenché sans geste du vendeur — les envois actuels sont tous manuels.
 | D3 | Durée par défaut | 1 an, réglable par entreprise ; chaque carte garde la sienne |
 | D4 | Impression | Voie A au lot 2, B plus tard si besoin |
 | D5 | Prolonger une carte expirée | Admin seulement, motif obligatoire, mouvement journalisé |
-| D6 | Reprendre les cartes papier existantes | Saisie admin « reprise », hors Z |
+| D6 | Reprendre les cartes papier existantes | **Non** — retiré le 8 décembre 2026, non demandé par le propriétaire |
 | D7 | Montants | Libres, minimum 5 €, maximum à fixer (proposition 500 €) |
 | D8 | Carte perdue | Annulation + réémission du solde sur un nouveau code, admin, si l'acheteur est identifié |
 | D9 | Rembourser une carte en argent | **Non**, sauf annulation le jour même par avoir du `gift_card_sale` |
@@ -363,9 +363,7 @@ dépôt.
    aucun Z : pas de mise en production avant.**
 2. **Aucun moyen existant n'est requalifié.** Le moyen « Carte cadeau » d'une
    entreprise reste en `other` jusqu'à ce qu'un administrateur choisisse la
-   catégorie « Carte cadeau » — ce qui rend le code obligatoire. Les cartes
-   papier en circulation doivent d'abord être reprises (`POST
-   /api/gift-cards/import`, D6), sinon elles ne pourront plus payer.
+   catégorie « Carte cadeau » — ce qui rend le code obligatoire.
 3. Le règlement d'une facture hors caisse ne propose pas les moyens
    `gift_card` (`PaymentDialogContent`) : il ne sait pas débiter une carte.
 4. ~~Pas de recrédit sur avoir~~ — fait le même jour, voir §12.
@@ -395,7 +393,7 @@ dépôt.
   encours, cartes actives, échéances à 30 jours (`GET /api/gift-cards/summary`,
   calculé en Go), liste filtrable et cherchable (code, client, e-mail, note),
   fiche avec le journal, et pour un administrateur : ajuster, prolonger,
-  annuler, **reprendre une carte papier**.
+  annuler.
 
 **Reste :** le Z v9 (§5.3, attend D2 — et le champ `payments` ci-dessus),
 l'impression de la carte (§7), les e-mails (§8, lot 3).

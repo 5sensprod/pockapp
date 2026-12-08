@@ -7,7 +7,6 @@
 //
 //	GET  /api/gift-cards/lookup?owner_company=&code=   solde, échéance (session)
 //	POST /api/gift-cards/sell                         vente d'une carte (session)
-//	POST /api/gift-cards/import                       reprise d'une carte papier (admin)
 //	POST /api/gift-cards/:id/cancel                   annulation (admin)
 //	POST /api/gift-cards/:id/adjust                   ajustement signé (admin)
 //	POST /api/gift-cards/:id/extend                   prolongation (admin)
@@ -128,16 +127,6 @@ type GiftCardSaleInput struct {
 	BuyerEmail   string          `json:"buyer_email"`
 	Note         string          `json:"note"`
 	Payment      PosPaymentEntry `json:"payment"`
-}
-
-// GiftCardImportInput est la reprise d'une carte papier (D6).
-type GiftCardImportInput struct {
-	OwnerCompany string  `json:"owner_company"`
-	Amount       float64 `json:"amount"`
-	ExpiresOn    string  `json:"expires_on"`
-	CustomerID   string  `json:"customer_id"`
-	BuyerEmail   string  `json:"buyer_email"`
-	Note         string  `json:"note"`
 }
 
 // generateGiftCardSaleNumber numérote les ventes de cartes : CAD-AAAA-000001.
@@ -394,34 +383,6 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			"change":          monnaie,
 		})
 	}, apis.RequireRecordAuth())
-
-	// ── Reprise d'une carte papier (D6) ─────────────────────────────────────
-	router.POST("/api/gift-cards/import", exigerAdmin(func(c echo.Context) error {
-		var in GiftCardImportInput
-		if err := c.Bind(&in); err != nil || in.OwnerCompany == "" {
-			return apis.NewBadRequestError("owner_company requis", err)
-		}
-		var carte *models.Record
-		err := app.Dao().RunInTransaction(func(tx *daos.Dao) error {
-			var err error
-			carte, err = giftcards.Emettre(tx, giftcards.Emission{
-				OwnerCompany: in.OwnerCompany,
-				Montant:      in.Amount,
-				Jour:         jourCarte(),
-				ExpiresOn:    in.ExpiresOn,
-				Origine:      "reprise",
-				Customer:     in.CustomerID,
-				Email:        in.BuyerEmail,
-				Note:         in.Note,
-				CreatedBy:    idUtilisateur(c),
-			})
-			return err
-		})
-		if err != nil {
-			return repondreRefusCarte(c, err)
-		}
-		return c.JSON(http.StatusCreated, versReponse(carte))
-	}), apis.RequireRecordAuth())
 
 	// ── Gestes d'administrateur sur une carte ──────────────────────────────
 	type geste struct {

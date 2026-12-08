@@ -113,9 +113,7 @@ export function FicheCarteDialog({
 						{afficherCode(carte.code)}
 					</DialogTitle>
 					<DialogDescription>
-						{carte.origin === 'reprise'
-							? 'Carte papier reprise'
-							: `Vendue par ${carte.expand?.sale_document?.number ?? '—'}`}
+						{`Vendue par ${carte.expand?.sale_document?.number ?? '—'}`}
 						{carte.expand?.customer?.name
 							? ` · ${carte.expand.customer.name}`
 							: ''}

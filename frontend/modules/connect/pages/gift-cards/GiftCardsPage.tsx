@@ -7,7 +7,6 @@
 // d'administrateur ; le serveur refuse un vendeur, l'écran ne fait que cacher.
 
 import { ModulePageShell } from '@/components/module-ui/ModulePageShell'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
 	Select,
@@ -37,12 +36,11 @@ import {
 	useEncoursCartes,
 } from '@/lib/queries/gift-cards'
 import { useAuth } from '@/modules/auth/AuthProvider'
-import { Gift, Loader2, Plus, Search } from 'lucide-react'
+import { Gift, Loader2, Search } from 'lucide-react'
 import { useState } from 'react'
 import { manifest } from '../../manifest'
 import { BadgeStatut, formatEuros } from './commun'
 import { FicheCarteDialog } from './FicheCarteDialog'
-import { RepriseCarteDialog } from './RepriseCarteDialog'
 
 const FILTRES: [FiltreCartes, string][] = [
 	['toutes', 'Toutes'],
@@ -63,7 +61,6 @@ export function GiftCardsPage() {
 	const [recherche, setRecherche] = useState('')
 	const rechercheDiffere = useDebounce(recherche, 300)
 	const [ouverte, setOuverte] = useState<CarteCadeauRecord | null>(null)
-	const [reprise, setReprise] = useState(false)
 
 	const { data, isLoading } = useCartesCadeaux({
 		companyId: activeCompanyId ?? undefined,
@@ -75,17 +72,7 @@ export function GiftCardsPage() {
 	const cartes = data?.items ?? []
 
 	return (
-		<ModulePageShell
-			manifest={manifest}
-			actions={
-				estAdmin && (
-					<Button size='sm' variant='outline' onClick={() => setReprise(true)}>
-						<Plus className='mr-1.5 h-4 w-4' />
-						Reprendre une carte papier
-					</Button>
-				)
-			}
-		>
+		<ModulePageShell manifest={manifest}>
 			<div className='space-y-4'>
 				<div className='grid gap-3 sm:grid-cols-3'>
 					<Chiffre
@@ -173,11 +160,6 @@ export function GiftCardsPage() {
 									>
 										<TableCell className='font-mono text-sm'>
 											{afficherCode(c.code)}
-											{c.origin === 'reprise' && (
-												<span className='ml-2 text-xs text-muted-foreground'>
-													reprise
-												</span>
-											)}
 										</TableCell>
 										<TableCell>
 											{c.expand?.customer?.name ?? c.buyer_email ?? '—'}
@@ -211,12 +193,6 @@ export function GiftCardsPage() {
 					jour={jour}
 					estAdmin={estAdmin}
 					onClose={() => setOuverte(null)}
-				/>
-			)}
-			{reprise && activeCompanyId && (
-				<RepriseCarteDialog
-					companyId={activeCompanyId}
-					onClose={() => setReprise(false)}
 				/>
 			)}
 		</ModulePageShell>

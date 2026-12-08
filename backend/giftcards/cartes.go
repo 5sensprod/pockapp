@@ -99,7 +99,7 @@ type Emission struct {
 	Montant      float64
 	Jour         string // jour de Paris, « AAAA-MM-JJ »
 	ExpiresOn    string // vide : EcheanceParDefaut(Jour)
-	Origine      string // "vente" | "reprise"
+	Origine      string // "vente"
 	Customer     string
 	Email        string
 	SaleDocument string
@@ -114,7 +114,7 @@ func Emettre(dao *daos.Dao, e Emission) (*models.Record, error) {
 		return nil, refus("montant_hors_bornes",
 			"Le montant d'une carte cadeau doit être compris entre %.0f € et %.0f €.", MontantMin, MontantMax)
 	}
-	if e.Origine != "vente" && e.Origine != "reprise" {
+	if e.Origine != "vente" {
 		return nil, refus("origine_inconnue", "Origine de carte inconnue : %q.", e.Origine)
 	}
 	fin := e.ExpiresOn
@@ -166,11 +166,7 @@ func Emettre(dao *daos.Dao, e Emission) (*models.Record, error) {
 	carte.Set("note", e.Note)
 	carte.Set("created_by", e.CreatedBy)
 
-	raison := ""
-	if e.Origine == "reprise" {
-		raison = "Reprise d'une carte émise avant PocketApp"
-	}
-	if err := ecrire(dao, carte, "emission", montant, e.SaleDocument, raison, e.CreatedBy); err != nil {
+	if err := ecrire(dao, carte, "emission", montant, e.SaleDocument, "", e.CreatedBy); err != nil {
 		return nil, err
 	}
 	return carte, nil

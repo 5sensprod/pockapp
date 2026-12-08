@@ -126,7 +126,7 @@ export interface CarteCadeauRecord {
 	issued_on: string
 	expires_on: string
 	status: StatutCarte
-	origin: 'vente' | 'reprise'
+	origin: 'vente'
 	buyer_email?: string
 	note?: string
 	customer?: string
@@ -310,29 +310,6 @@ export function useGesteCarte() {
 					montant: input.montant,
 					expires_on: input.expires_on,
 				}),
-				headers: { 'Content-Type': 'application/json' },
-			})) as CarteCadeau,
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
-		},
-	})
-}
-
-/** Reprise d'une carte papier vendue avant PocketApp (D6, admin). */
-export function useReprendreCarte() {
-	const pb = usePocketBase()
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: {
-			owner_company: string
-			amount: number
-			expires_on?: string
-			buyer_email?: string
-			note?: string
-		}) =>
-			(await pb.send('/api/gift-cards/import', {
-				method: 'POST',
-				body: JSON.stringify(input),
 				headers: { 'Content-Type': 'application/json' },
 			})) as CarteCadeau,
 		onSuccess: () => {
