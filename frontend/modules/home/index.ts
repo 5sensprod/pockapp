@@ -7,6 +7,7 @@ import {
 	Coins,
 	FileImage,
 	FilePen,
+	Gift,
 	Globe,
 	History,
 	LayoutDashboard,
@@ -63,6 +64,7 @@ export const manifest: ModuleManifest = {
 					to: '/connect/orders/',
 					icon: ClipboardList,
 				},
+				{ label: 'Cartes cadeaux', to: '/connect/gift-cards/', icon: Gift },
 			],
 		},
 
