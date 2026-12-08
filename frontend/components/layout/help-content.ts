@@ -324,4 +324,78 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 			'Dans la facture, la liste des produits occupe toute la largeur.',
 		],
 	},
+	{
+		id: 'cartes-cadeaux-vendre',
+		date: '2026-12-08',
+		theme: 'caisse',
+		titre: 'Vendre une carte cadeau',
+		resume:
+			'Une carte cadeau a un code unique et un solde qui diminue à chaque achat. Elle se vend au terminal ou depuis la page Cartes cadeaux.',
+		ouCliquer: [
+			'Terminal de vente : bouton « Carte cadeau » en haut à droite. Ou PocketConnect > Cartes cadeaux > « Vendre une carte ».',
+			'Choisir le montant (20, 30, 50, 100 € ou un autre montant entre 5 et 500 €).',
+			'Choisir le moyen de paiement, saisir l’e-mail du client si possible, puis « Encaisser ».',
+			'Le code de la carte s’affiche : « Imprimer la carte » sort l’étiquette du code, à coller sur la carte physique.',
+		],
+		details: [
+			'La vente d’une carte n’est pas une vente d’articles : elle n’a pas de TVA. La TVA est due quand la carte sert à payer des articles.',
+			'Une carte ne se paie pas avec une autre carte cadeau.',
+			'La carte est valable un an, jusqu’à la veille de sa date anniversaire.',
+			'Le tiroir s’ouvre comme pour un ticket, si l’ouverture automatique est activée sur le poste.',
+		],
+	},
+	{
+		id: 'cartes-cadeaux-payer',
+		date: '2026-12-08',
+		theme: 'caisse',
+		titre: 'Payer avec une carte cadeau',
+		resume:
+			'Au paiement, le moyen « Carte cadeau » demande le code de la carte, affiche son solde et ne débite que ce qu’elle contient.',
+		ouCliquer: [
+			'Paiement : cliquer sur « Carte cadeau », scanner l’étiquette ou taper le code, puis « Vérifier ».',
+			'Le solde et la date de fin s’affichent ; le montant est proposé (le solde, ou le reste à payer s’il est plus petit).',
+			'S’il manque de l’argent sur la carte, ajouter la ligne puis régler le reste avec un autre moyen.',
+		],
+		details: [
+			'Une fois : Caisse > Configuration caisse > Moyens de paiement > « Gérer tout » > « Modifier » sur la carte cadeau > Catégorie comptable « Carte cadeau ». Sans cela, aucun code n’est demandé.',
+			'Une carte expirée, annulée ou épuisée est refusée ; le ticket n’est alors pas enregistré.',
+			'Une carte ne rend pas de monnaie.',
+			'Le code s’écrit avec ou sans tirets, en majuscules ou en minuscules.',
+		],
+	},
+	{
+		id: 'cartes-cadeaux-suivre',
+		date: '2026-12-08',
+		theme: 'caisse',
+		titre: 'Suivre les cartes cadeaux',
+		resume:
+			'La page Cartes cadeaux liste les cartes, leur solde et leur échéance, avec ce que le magasin doit encore aux porteurs.',
+		ouCliquer: [
+			'PocketConnect > Cartes cadeaux.',
+			'En haut : l’encours (total des soldes des cartes actives), le nombre de cartes actives et celles qui expirent dans 30 jours.',
+			'Filtrer par statut, ou chercher par code, client, e-mail ou note.',
+			'Cliquer une carte : sa fiche montre qui l’a vendue, son historique (achats, remboursements) et permet de réimprimer l’étiquette.',
+		],
+		details: [
+			'Administrateur, sur la fiche : ajuster le solde, prolonger ou annuler la carte, avec un motif obligatoire.',
+			'Le lendemain de sa date de fin, une carte passe en « Expirée » et son solde restant est retiré.',
+		],
+	},
+	{
+		id: 'cartes-cadeaux-emails',
+		date: '2026-12-08',
+		theme: 'caisse',
+		titre: 'E-mails et remboursement sur la carte',
+		resume:
+			'Le client reçoit un e-mail à l’achat de la carte, le décompte après chaque achat, et un rappel un mois avant la fin.',
+		ouCliquer: [
+			'Fiche de la carte : saisir ou corriger l’e-mail du client, « Enregistrer », puis « Envoyer le relevé » si besoin.',
+			'Rembourser un ticket payé par carte : dans l’avoir, méthode « Recréditer la carte cadeau ».',
+		],
+		details: [
+			'Le code complet ne figure que dans l’e-mail d’achat ; les e-mails suivants le masquent.',
+			'Les e-mails partent par le serveur d’envoi réglé pour les factures (SMTP). Sans lui, rien ne part et la fiche l’indique.',
+			'Un avoir ne rend à la carte que ce qu’elle a payé sur ce ticket.',
+		],
+	},
 ]
