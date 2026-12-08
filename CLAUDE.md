@@ -709,10 +709,14 @@ pnpm typegen          # types TS depuis le schéma PocketBase (serveur démarré
   en transaction depuis cette date** — une carte refusée annule le ticket.
   C'est la CATÉGORIE `gift_card` d'un moyen qui fait débiter, jamais son
   libellé. Une carte est un **bon à usages multiples** : sa vente est un
-  document `gift_card_sale` sans HT ni TVA, et ⚠️ **le Z ne la lit pas encore**
-  (`is_pos_ticket = false` en attendant le contrat 9) — pas de mise en
-  production avant. Gardiens : `backend/giftcards/cartes_test.go`,
-  `backend/routes/gift_cards_routes_test.go`.
+  document `gift_card_sale` sans HT ni TVA, **ligne 5 du Z en TTC seul**
+  (contrat 9, `backend/reports/z_cartes.go`, tranché par le propriétaire sans
+  avis du comptable) ; la part d'un ticket payée par carte reste en ligne 1
+  mais SORT de l'encaissé — elle a été encaissée à la vente de la carte —,
+  et un avoir recrédité sur une carte n'est pas de l'argent rendu. Ces parts
+  se lisent dans le journal des cartes, par session. Gardiens :
+  `backend/giftcards/cartes_test.go`, `backend/routes/gift_cards_routes_test.go`,
+  `backend/reports/z_cartes_test.go`.
 - **Il n'y a plus d'interrupteur « Suivi du stock »** (24 septembre 2026).
   `manage_stock` n'avait aucun lecteur ; `type = service` dit déjà qu'un article
   n'a pas de stock, et **`/api/stock/adjust` n'applique ni ne journalise aucun

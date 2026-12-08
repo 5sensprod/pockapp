@@ -47,6 +47,11 @@ const (
 	LigneAcomptes
 	// LigneRemboursements est la ligne 4, en déduction.
 	LigneRemboursements
+	// LigneCartesCadeaux est la ligne 5 (contrat 9) : la vente de cartes
+	// cadeaux, TTC seul — un bon à usages multiples n'est pas du chiffre
+	// d'affaires. Elle ne passe pas par le classificateur : ses documents se
+	// lisent par session (z_cartes.go).
+	LigneCartesCadeaux
 )
 
 func (l LigneZ) String() string {
@@ -59,6 +64,8 @@ func (l LigneZ) String() string {
 		return "acomptes"
 	case LigneRemboursements:
 		return "remboursements"
+	case LigneCartesCadeaux:
+		return "cartes cadeaux vendues"
 	default:
 		return "hors lignes"
 	}

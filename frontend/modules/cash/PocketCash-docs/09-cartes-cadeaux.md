@@ -1,8 +1,9 @@
 # Cartes cadeaux — conception (8 décembre 2026)
 
-**Statut : lot 1 codé en local le 8 décembre 2026, SANS le Z v9** (§11). Les
-décisions D3 à D9 du §9 sont appliquées telles que proposées ; D1 et D2
-attendent l'avis du comptable. Ce qui
+**Statut : codé le 8 décembre 2026, Z v9 compris** (§11 à §13). Les décisions
+du §9 sont appliquées telles que proposées, sauf D6 (retirée) ; D1 et D2 ont
+été **tranchées par le propriétaire** (« ce qui semble logique et facile »),
+sans avis du comptable à cette date — à lui faire relire un Z d'essai. Ce qui
 est **lu dans le code** porte son chemin et sa ligne ; ce qui relève du droit
 est **rapporté** (connaissance générale, non vérifiée sur un texte) et annoncé
 comme tel.
@@ -379,9 +380,8 @@ dépôt.
    le Z v9. Le Z range tout ticket de session en ligne 1 sans condition
    (`cash_reports.go`, boucle des sessions) : en `true`, une carte vendue y
    serait comptée comme du chiffre d'affaires. En `false`, toutes les requêtes
-   du Z, du X et du journal l'ignorent (elles filtrent `invoice_type`). **Tant
-   que le v9 n'est pas écrit, l'argent d'une carte vendue n'apparaît dans
-   aucun Z : pas de mise en production avant.**
+   du Z, du X et du journal l'ignorent (elles filtrent `invoice_type`).
+   Depuis le Z v9 (§13), le Z et le X la lisent par la session, en ligne 5.
 2. **Aucun moyen existant n'est requalifié.** Le moyen « Carte cadeau » d'une
    entreprise reste en `other` jusqu'à ce qu'un administrateur choisisse la
    catégorie « Carte cadeau » — ce qui rend le code obligatoire.
@@ -418,3 +418,33 @@ dépôt.
 
 **Reste :** le Z v9 (§5.3, attend D2 — et le champ `payments` ci-dessus),
 l'impression de la carte (§7), les e-mails (§8, lot 3).
+
+## 13. Le Z v9 — fait le 8 décembre 2026
+
+`backend/reports/z_cartes.go`, branché dans `aggregateZ` et `GenerateRapportX`
+(le X est l'aperçu du Z : même règle).
+
+- **Ligne 5 « Cartes cadeaux vendues »**, TTC seul : les `gift_card_sale` de
+  chaque session. Entre dans l'encaissé et sa ventilation par moyen, jamais
+  dans `total_ht` / `total_tva` / `total_ttc`.
+- **Réglé par cartes** (`gift_cards_redeemed_ttc`) : la part des tickets de
+  la session payée par carte, lue dans le journal (`utilisation`, par
+  `invoice.session`). Le ticket reste entier en ligne 1 ; la part sort de
+  l'encaissé, sous le libellé du ticket.
+- **Remboursé sur cartes** (`gift_cards_recredited_ttc`) : la part d'un avoir
+  recréditée (`recredit`) revient dans l'encaissé — l'avoir reste un avoir et
+  diminue le CA net.
+- Encaissé = 1 + 2 + 3 − 4 + 5 − réglé + recrédité ; la ventilation de
+  l'encaissé égale toujours l'encaissé.
+- **Hachage** : les trois montants entrent dans l'empreinte **à partir de la
+  version 9 seulement** — un Z antérieur garde la sienne. Pas de colonne ni de
+  migration : comme `deposits_vat`, ils vivent dans `full_report`.
+- **Les Z antérieurs ne sont pas rejoués.** Affichage : `cartesDuRapport` /
+  `estZAvecCartesCadeaux` (`cash.types.ts`), `QuatreLignesCard`, `ZReportPDF`.
+- Limite : le journal des ventes (`/api/reports/journal`) ne montre pas encore
+  les ventes de cartes.
+
+Gardien : `backend/reports/z_cartes_test.go` — une journée complète au
+centime (vente de 50 € en espèces, ticket de 30 € payé par carte, ticket de
+40 € dont 15 € par carte, avoir de 30 € recrédité) : encaissé 75 €, soit 50 €
+d'espèces et 25 € de CB, au Z comme au X.

@@ -33,6 +33,7 @@ import {
 	estZListeLesDocuments,
 	estZPorteLaTVADesAcomptes,
 	estZQuatreLignes,
+	cartesDuRapport,
 	estZReconnaitLeSolde,
 	estZSansDetailSessions,
 	estZSansRapprochementEspeces,
@@ -514,6 +515,7 @@ function RapportZDisplay({ rapport }: { rapport: RapportZ }) {
 										? totals.deposits_vat
 										: undefined,
 									reconnaitLeSolde: estZReconnaitLeSolde(totals),
+									cartes: cartesDuRapport(totals),
 								}}
 								tvaVentesDuJour={totals.total_tva}
 							/>

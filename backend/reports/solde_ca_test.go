@@ -98,8 +98,10 @@ func TestLeCADUnDossierSoldeEstReconnu(t *testing.T) {
 		t.Fatalf("deposits_vat = %.2f au lieu de 1,67", totaux.DepositsVAT)
 	}
 
-	if totaux.SchemaVersion != 8 {
-		t.Fatalf("schema_version = %d au lieu de 8", totaux.SchemaVersion)
+	// La règle du contrat 8 vaut pour toute version ultérieure (le 9 n'ajoute
+	// que les cartes cadeaux).
+	if totaux.SchemaVersion < 8 {
+		t.Fatalf("schema_version = %d, attendu 8 ou plus", totaux.SchemaVersion)
 	}
 }
 

@@ -19,6 +19,7 @@ import {
 	aggregateEreporting,
 	estZPorteLaTVADesAcomptes,
 	estZQuatreLignes,
+	cartesDuRapport,
 	estZReconnaitLeSolde,
 } from '@/lib/types/cash.types'
 import {
@@ -138,6 +139,7 @@ export function RapportXDialog({
 														? rapport.sales.deposits_vat
 														: undefined,
 													reconnaitLeSolde: estZReconnaitLeSolde(rapport.sales),
+													cartes: cartesDuRapport(rapport.sales),
 												}}
 												tvaVentesDuJour={rapport.sales.total_tva}
 											/>

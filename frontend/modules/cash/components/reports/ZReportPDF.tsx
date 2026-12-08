@@ -10,6 +10,7 @@ import {
 	estZQuatreLignes,
 	estZCompteLesDocuments,
 	estZListeLesDocuments,
+	cartesDuRapport,
 	estZPorteLaTVADesAcomptes,
 	estZSansDetailSessions,
 	estZSansRapprochementEspeces,
@@ -224,6 +225,7 @@ export function ZReportPDF({ rapport }: ZReportPDFProps) {
 		? (t.sales_documents ?? [])
 		: []
 	const encaisse = t.collected_ttc ?? t.total_ttc
+	const cartes = cartesDuRapport(t)
 	const parMoyen = quatreLignes
 		? (t.collected_by_method ?? t.by_method)
 		: t.by_method
@@ -288,6 +290,33 @@ export function ZReportPDF({ rapport }: ZReportPDFProps) {
 									-{fc(t.refunds_ttc ?? 0)}
 								</Text>
 							</View>
+							{cartes && (
+								// Contrat 9 : la vente de cartes, TTC seul et hors du
+								// chiffre d'affaires ; puis les deux parts qui
+								// corrigent l'encaissé, rappelées si non nulles.
+								<>
+									<View style={s.row}>
+										<Text>Cartes cadeaux vendues (hors CA, sans TVA)</Text>
+										<Text style={s.value}>{fc(cartes.vendues)}</Text>
+									</View>
+									{cartes.reglees > 0 && (
+										<View style={s.row}>
+											<Text>Réglé par cartes cadeaux (déjà encaissé)</Text>
+											<Text style={{ ...s.value, color: '#c00' }}>
+												-{fc(cartes.reglees)}
+											</Text>
+										</View>
+									)}
+									{cartes.recreditees > 0 && (
+										<View style={s.row}>
+											<Text>
+												Remboursé sur cartes cadeaux (rien sorti du tiroir)
+											</Text>
+											<Text style={s.value}>{fc(cartes.recreditees)}</Text>
+										</View>
+									)}
+								</>
+							)}
 						</View>
 
 						<View style={s.grid}>

@@ -165,6 +165,11 @@ export interface SalesSummaryX {
 	collected_by_method?: Record<string, number>
 	collected_from_receivables_ttc?: number
 	refunds_ttc?: number
+	/** Cartes cadeaux (schema_version 9) : ligne 5, TTC seul, puis les deux
+	 *  parts qui corrigent l'encaissé. Absents d'un rapport antérieur. */
+	gift_cards_sold_ttc?: number
+	gift_cards_redeemed_ttc?: number
+	gift_cards_recredited_ttc?: number
 }
 
 export interface RefundsSummaryX {
@@ -334,6 +339,11 @@ export interface RapportZDailyTotals {
 	deposits_vat?: number
 	deposits_vat_by_rate?: Record<string, VATDetail>
 	refunds_ttc?: number
+	/** Cartes cadeaux (schema_version 9) : ligne 5, TTC seul, puis les deux
+	 *  parts qui corrigent l'encaissé. Absents d'un rapport antérieur. */
+	gift_cards_sold_ttc?: number
+	gift_cards_redeemed_ttc?: number
+	gift_cards_recredited_ttc?: number
 }
 
 /**
@@ -484,6 +494,36 @@ export function estZReconnaitLeSolde(totals: {
 	schema_version?: number
 }): boolean {
 	return (totals.schema_version ?? 1) >= 8
+}
+
+/**
+ * estZAvecCartesCadeaux dit si le rapport porte les cartes cadeaux
+ * (`schema_version` 9, 8 décembre 2026, backend/reports/z_cartes.go) :
+ * ligne 5 « cartes cadeaux vendues » en TTC seul, et la part des tickets
+ * payée par carte sortie de l'encaissé. Sur un rapport antérieur, ces champs
+ * n'existent pas : on n'affiche rien, on ne recalcule rien.
+ *
+ * ⚠️ Seuil, jamais `=== 9`.
+ */
+export function estZAvecCartesCadeaux(totals: {
+	schema_version?: number
+}): boolean {
+	return (totals.schema_version ?? 1) >= 9
+}
+
+/** Les trois montants des cartes d'un rapport, ou `undefined` avant le contrat 9. */
+export function cartesDuRapport(totals: {
+	schema_version?: number
+	gift_cards_sold_ttc?: number
+	gift_cards_redeemed_ttc?: number
+	gift_cards_recredited_ttc?: number
+}): { vendues: number; reglees: number; recreditees: number } | undefined {
+	if (!estZAvecCartesCadeaux(totals)) return undefined
+	return {
+		vendues: totals.gift_cards_sold_ttc ?? 0,
+		reglees: totals.gift_cards_redeemed_ttc ?? 0,
+		recreditees: totals.gift_cards_recredited_ttc ?? 0,
+	}
 }
 
 // ============================================================================

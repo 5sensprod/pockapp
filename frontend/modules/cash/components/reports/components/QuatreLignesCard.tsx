@@ -48,6 +48,12 @@ export interface QuatreLignes {
 	 * étaient en ligne 3, en TTC seul.
 	 */
 	reconnaitLeSolde?: boolean
+	/**
+	 * Les cartes cadeaux (`schema_version` ≥ 9) : la ligne 5 et les deux parts
+	 * qui corrigent l'encaissé. `undefined` sur un rapport antérieur — rien ne
+	 * s'affiche. Montants du backend, jamais recalculés ici.
+	 */
+	cartes?: { vendues: number; reglees: number; recreditees: number }
 }
 
 function Ligne({
@@ -151,6 +157,30 @@ export function QuatreLignesCard({
 					montant={lignes.remboursements}
 					deduction
 				/>
+				{lignes.cartes && (
+					<>
+						<Ligne
+							libelle='Cartes cadeaux vendues'
+							montant={lignes.cartes.vendues}
+							precision='pas du chiffre d’affaires — la TVA sera due à l’utilisation'
+						/>
+						{lignes.cartes.reglees > 0 && (
+							<Ligne
+								libelle='Réglé par cartes cadeaux'
+								montant={lignes.cartes.reglees}
+								precision='compris dans les ventes, mais encaissé à la vente de la carte'
+								deduction
+							/>
+						)}
+						{lignes.cartes.recreditees > 0 && (
+							<Ligne
+								libelle='Remboursé sur cartes cadeaux'
+								montant={lignes.cartes.recreditees}
+								precision='compris dans les remboursements, mais rien n’est sorti du tiroir'
+							/>
+						)}
+					</>
+				)}
 			</div>
 
 			{tvaVentesDuJour !== undefined && (

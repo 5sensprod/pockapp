@@ -160,6 +160,12 @@ type SalesSummaryX struct {
 	CollectedFromReceivablesTTC float64            `json:"collected_from_receivables_ttc"`
 	RefundsTTC                  float64            `json:"refunds_ttc"`
 
+	// Les cartes cadeaux, comme dans le Z (schema_version 9).
+	GiftCardsSold          LigneTTC `json:"gift_cards_sold"`
+	GiftCardsSoldTTC       float64  `json:"gift_cards_sold_ttc"`
+	GiftCardsRedeemedTTC   float64  `json:"gift_cards_redeemed_ttc"`
+	GiftCardsRecreditedTTC float64  `json:"gift_cards_recredited_ttc"`
+
 	// La TVA des acomptes, comme dans le Z — le X en est l'aperçu, les deux
 	// doivent présenter le même argent de la même façon. Même fonction
 	// d'accumulation, jamais une seconde (schema_version 7).
@@ -276,6 +282,10 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 	// Fusionner POS + B2B
 	allInvoices := append(posInvoices, b2bInvoices...)
 
+	// Les cartes cadeaux, comme dans le Z (z_cartes.go, contrat 9).
+	partsCartes := partsCartesDeLaSession(dao, sessionID)
+	var cartes cartesDuJour
+
 	// --- SALES (invoices) ---
 	var invoiceCount int
 	var totalHT, totalTVA, totalTTC float64
@@ -369,6 +379,10 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 			rm := libelleMoyenRemboursement(inv)
 			refundsByMethod[rm] += montant
 			collectedByMethod[rm] -= montant
+			if p := partsCartes[inv.Id]; p > 0 {
+				cartes.Recreditees += p
+				collectedByMethod[rm] += p
+			}
 			continue
 		}
 
@@ -420,6 +434,10 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 				cashFromSales += ttc
 			}
 		}
+		if p := partsCartes[inv.Id]; p > 0 {
+			cartes.Reglees += p
+			collectedByMethod[method] -= p
+		}
 
 		vatBreakdown := inv.Get("vat_breakdown")
 		if isVATBreakdownValid(vatBreakdown) {
@@ -428,6 +446,14 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 			aggregateVATFromItems(inv.Get("items"), vatByRate)
 		}
 	}
+
+	// Ligne 5 — cartes cadeaux vendues dans la session.
+	for _, vente := range ventesDeCartesDeLaSession(dao, sessionID) {
+		ttc := vente.GetFloat("total_ttc")
+		cartes.Vendues.ajouter(ttc)
+		collectedByMethod[libelleMoyenPaiement(vente)] += ttc
+	}
+	cartes.arrondir()
 
 	for u, v := range netParUtilisateur {
 		netParUtilisateur[u] = roundAmount(v)
@@ -513,7 +539,8 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 	for k, v := range collectedByMethod {
 		collectedByMethod[k] = roundAmount(v)
 	}
-	collectedTTC := roundAmount(totalTTC + ligneCreances.TTC + depositsTTC - refundsTotalTTC)
+	collectedTTC := roundAmount(totalTTC + ligneCreances.TTC + depositsTTC - refundsTotalTTC +
+		cartes.ajustementEncaisse())
 
 	for k, v := range totalsByMethod {
 		totalsByMethod[k] = roundAmount(v)
@@ -554,7 +581,7 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 			NetTTCByUser:   netParUtilisateur,
 			ByUser:         vendeurs.liste(),
 
-			SchemaVersion:              ZSchemaVersionCourante,
+			SchemaVersion:               ZSchemaVersionCourante,
 			DepositsCount:               depositsCount,
 			DepositsTTC:                 depositsTTC,
 			DepositsVAT:                 roundAmount(depositsVATX),
@@ -564,6 +591,11 @@ func GenerateRapportX(app *pocketbase.PocketBase, sessionID string) (*RapportX, 
 			CollectedFromReceivables:    ligneCreances,
 			CollectedFromReceivablesTTC: ligneCreances.TTC,
 			RefundsTTC:                  refundsTotalTTC,
+
+			GiftCardsSold:          cartes.Vendues,
+			GiftCardsSoldTTC:       cartes.Vendues.TTC,
+			GiftCardsRedeemedTTC:   cartes.Reglees,
+			GiftCardsRecreditedTTC: cartes.Recreditees,
 		},
 		Refunds: RefundsSummaryX{
 			CreditNotesCount: creditNotesCount,
@@ -880,6 +912,15 @@ type DailyTotalsSummary struct {
 	CollectedDepositsTTC        float64            `json:"collected_deposits_ttc"`
 	RefundsTTC                  float64            `json:"refunds_ttc"`
 
+	// ── Les cartes cadeaux (schema_version 9, 8 décembre 2026, z_cartes.go)
+	// Ligne 5 en TTC seul, puis les deux parts qui corrigent l'encaissé.
+	// Comme `deposits_vat`, ces champs vivent dans `full_report` et dans le
+	// hash, sans colonne : rien ne les requête en SQL.
+	GiftCardsSold          LigneTTC `json:"gift_cards_sold"`
+	GiftCardsSoldTTC       float64  `json:"gift_cards_sold_ttc"`
+	GiftCardsRedeemedTTC   float64  `json:"gift_cards_redeemed_ttc"`
+	GiftCardsRecreditedTTC float64  `json:"gift_cards_recredited_ttc"`
+
 	// ── LA TVA DES ACOMPTES, ET ELLE SEULE (schema_version 7, 1er sept. 2026)
 	//
 	// La TVA d'un acompte devient exigible à SON ENCAISSEMENT — CGI
@@ -924,7 +965,10 @@ type DailyTotalsSummary struct {
 // encaissés, dans un bloc à part et JAMAIS dans total_tva ;
 // 8 = même jour, la facture de SOLDE quitte la ligne 3 pour la ligne 1 — elle
 // facture une livraison, donc du chiffre d'affaires, et sa TVA entre dans
-// total_tva. Sous les versions 1 à 7, le CA d'un dossier acompte/solde
+// total_tva ; 9 = contrat du 8 décembre 2026 (z_cartes.go) : la vente de
+// cartes cadeaux est une ligne 5 en TTC seul, et la part d'un ticket payée par
+// carte — déjà encaissée à la vente de la carte — sort de l'encaissé.
+// Sous les versions 1 à 7, le CA d'un dossier acompte/solde
 // n'était reconnu NULLE PART : la parente est hors lignes, l'acompte et le
 // solde étaient en TTC seul. Les rapports antérieurs ne sont PAS rejoués et
 // se relisent sous leur propre règle (arbitré le 1er septembre 2026).
@@ -935,7 +979,7 @@ type DailyTotalsSummary struct {
 // hash de tous les rapports rejoués, sans déplacer un centime — le
 // rapprochement, lui, n'a jamais été haché (voir z_repair.go, « Écrire dès que
 // le CONTENU diffère »).
-const ZSchemaVersionCourante = 8
+const ZSchemaVersionCourante = ZSchemaCartesCadeaux
 
 // ============================================================================
 // AGRÉGATION D'UN RAPPORT Z
@@ -991,6 +1035,8 @@ func aggregateZ(
 	// la ventilation de la seule ligne 1, pour que le rapport continue d'égaler
 	// la somme de ses propres ventilations.
 	var ligneCreances, ligneAcomptes LigneTTC
+	// Ligne 5 et parts réglées / recréditées par cartes cadeaux (contrat 9).
+	var cartes cartesDuJour
 
 	// La TVA des acomptes encaissés — hors de totalTVA, toujours (§ struct).
 	var depositsVAT float64
@@ -1049,6 +1095,9 @@ func aggregateZ(
 			0,
 		)
 
+		// Ce que les cartes cadeaux ont payé ou reçu, par document (z_cartes.go).
+		partsCartes := partsCartesDeLaSession(dao, sessionId)
+
 		var invoiceCount int
 		var sessionHT, sessionTVA, sessionTTC float64
 		var cashFromSales float64
@@ -1090,6 +1139,12 @@ func aggregateZ(
 					// Ligne 4 : les remboursements viennent EN DÉDUCTION du
 					// total encaissé.
 					collectedByMethod[rm] -= amt
+					// … sauf la part RECRÉDITÉE sur une carte : rien n'est sorti
+					// du tiroir (contrat 9).
+					if p := partsCartes[inv.Id]; p > 0 {
+						cartes.Recreditees += p
+						collectedByMethod[rm] += p
+					}
 
 					continue
 				}
@@ -1118,6 +1173,13 @@ func aggregateZ(
 					if method == "especes" {
 						cashFromSales += ttc
 					}
+				}
+				// La part payée par carte cadeau a été encaissée à la VENTE de
+				// la carte : elle sort de l'encaissé du jour (contrat 9). Le
+				// ticket, lui, reste entier en ligne 1.
+				if p := partsCartes[inv.Id]; p > 0 {
+					cartes.Reglees += p
+					collectedByMethod[method] -= p
 				}
 
 				salesDocuments = append(salesDocuments, SalesDocument{
@@ -1155,6 +1217,28 @@ func aggregateZ(
 				globalByCustomerType[ctZ].TotalTVA += inv.GetFloat("total_tva")
 				globalByCustomerType[ctZ].TotalTTC += inv.GetFloat("total_ttc")
 			}
+		}
+
+		// ─────────────────────────────────────────────────────────────────
+		// Ligne 5 — cartes cadeaux vendues dans la session (contrat 9)
+		// ─────────────────────────────────────────────────────────────────
+
+		for _, vente := range ventesDeCartesDeLaSession(dao, sessionId) {
+			ttc := vente.GetFloat("total_ttc")
+			moyen := libelleMoyenPaiement(vente)
+			cartes.Vendues.ajouter(ttc)
+			collectedByMethod[moyen] += ttc
+			salesDocuments = append(salesDocuments, SalesDocument{
+				ID:       vente.Id,
+				Number:   vente.GetString("number"),
+				Kind:     "carte_cadeau",
+				Line:     LigneCartesCadeaux.String(),
+				Customer: nomDuClient(vente.GetString("customer")),
+				IssuedAt: vente.GetString("date"),
+				Heure:    heureDe(vente),
+				Method:   moyen,
+				TotalTTC: roundAmount(ttc),
+			})
 		}
 
 		// ─────────────────────────────────────────────────────────────────
@@ -1482,8 +1566,10 @@ func aggregateZ(
 		return a.ID < b.ID
 	})
 
+	cartes.arrondir()
 	collectedTTC := roundAmount(
-		totalTTC + ligneCreances.TTC + ligneAcomptes.TTC - creditNotesTotal,
+		totalTTC + ligneCreances.TTC + ligneAcomptes.TTC - creditNotesTotal +
+			cartes.ajustementEncaisse(),
 	)
 
 	return &ZAggregation{
@@ -1520,6 +1606,11 @@ func aggregateZ(
 			RefundsTTC:                  creditNotesTotal,
 			DepositsVAT:                 depositsVAT,
 			DepositsVATByRate:           depositsVATByRate,
+
+			GiftCardsSold:          cartes.Vendues,
+			GiftCardsSoldTTC:       cartes.Vendues.TTC,
+			GiftCardsRedeemedTTC:   cartes.Reglees,
+			GiftCardsRecreditedTTC: cartes.Recreditees,
 		},
 	}, nil
 }
@@ -1940,7 +2031,16 @@ func computeZReportHash(rapport *RapportZ) (string, error) {
 		// existe), et rien ici n'a besoin de la requêter en SQL.
 		"deposits_vat":         rapport.DailyTotals.DepositsVAT,
 		"deposits_vat_by_rate": rapport.DailyTotals.DepositsVATByRate,
-		"refunds_ttc":                    rapport.DailyTotals.RefundsTTC,
+		"refunds_ttc":          rapport.DailyTotals.RefundsTTC,
+	}
+
+	// Contrat 9 : les cartes cadeaux entrent dans la chaîne d'intégrité — mais
+	// SEULEMENT à partir de cette version. Un Z antérieur garde l'empreinte
+	// sous laquelle il a été scellé : ajouter des clés à zéro la changerait.
+	if rapport.DailyTotals.SchemaVersion >= ZSchemaCartesCadeaux {
+		data["gift_cards_sold_ttc"] = rapport.DailyTotals.GiftCardsSoldTTC
+		data["gift_cards_redeemed_ttc"] = rapport.DailyTotals.GiftCardsRedeemedTTC
+		data["gift_cards_recredited_ttc"] = rapport.DailyTotals.GiftCardsRecreditedTTC
 	}
 
 	// Tri des clés pour un hash déterministe
@@ -2222,7 +2322,6 @@ func libelleMoyenRemboursement(inv *models.Record) string {
 	}
 	return "autre"
 }
-
 
 // ajouterTVADAcompte porte la TVA d'un acompte dans le bloc dédié du Z.
 //

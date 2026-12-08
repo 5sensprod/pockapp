@@ -14,13 +14,10 @@
 // Le débit d'une carte n'a PAS de route à lui : il n'existe que dans
 // `POST /api/pos/ticket`, dans la transaction du ticket qu'il paie.
 //
-// ⚠️ La vente écrit un document `gift_card_sale` que le Z ne lit pas encore :
-// toutes ses requêtes filtrent `invoice_type` sur `invoice`, `deposit` et
-// `credit_note`, et le document n'est PAS un ticket de session
-// (`is_pos_ticket = false`), faute de quoi le Z le rangerait en ligne 1,
-// comme du chiffre d'affaires (cash_reports.go, boucle des sessions). Il
-// entrera dans le Z par sa ligne 5 au contrat 9 (§5.3) : pas de mise en
-// production avant.
+// La vente écrit un document `gift_card_sale` rattaché à la session du jour,
+// mais qui n'est PAS un ticket (`is_pos_ticket = false`) : le Z range tout
+// ticket de session en ligne 1, comme du chiffre d'affaires. Il le lit par sa
+// ligne 5, en TTC seul (contrat 9, backend/reports/z_cartes.go).
 package routes
 
 import (
