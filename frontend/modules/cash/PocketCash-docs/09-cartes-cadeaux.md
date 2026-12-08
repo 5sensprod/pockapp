@@ -375,6 +375,12 @@ dépôt.
   erreur — un ticket « CB + Espèces » ne garde que ce libellé et son total.
   Défaut antérieur aux cartes, constaté le 8 décembre 2026 ; il pèse sur le
   Z v9, qui doit retirer de l'encaissé la seule PART payée par carte.
+  **Corrigé le même jour** : `AddPaymentsToInvoices`
+  (`backend/migrations/invoices_payments.go`, rang 31) crée le champ ; les
+  tickets NOUVEAUX gardent leur détail, les anciens ne le retrouvent pas (il
+  n'a jamais été écrit). Le champ n'entre pas dans le hachage. Aucun lecteur
+  encore : le Z ventile toujours par libellé jusqu'au contrat 9. Gardien :
+  étape 2 bis de `gift_cards_routes_test.go`.
 - **Page `/connect/gift-cards`** (« Cartes cadeaux » dans le menu Connect) :
   encours, cartes actives, échéances à 30 jours (`GET /api/gift-cards/summary`,
   calculé en Go), liste filtrable et cherchable (code, client, e-mail, note),

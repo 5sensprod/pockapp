@@ -163,6 +163,20 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 	}
 	ticketCarte := rep["ticket"].(map[string]any)["id"].(string)
 
+	// 2 bis. Le détail des paiements est GARDÉ sur le ticket. Jusqu'au
+	//        8 décembre 2026, le champ n'existait pas au schéma et PocketBase
+	//        l'ignorait sans erreur (migrations/invoices_payments.go).
+	enregistre, err := b.app.Dao().FindRecordById("invoices", ticketCarte)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lignes []map[string]any
+	if err := enregistre.UnmarshalJSONField("payments", &lignes); err != nil || len(lignes) != 1 ||
+		lignes[0]["gift_card_code"] == "" || lignes[0]["amount"].(float64) != 30 ||
+		lignes[0]["accounting_category"] != "gift_card" {
+		t.Fatalf("détail des paiements perdu : %v (%v)", lignes, err)
+	}
+
 	// 3. Un ticket de 40 € dont 25 € par la carte : il n'en reste que 20.
 	statut, rep = b.post(t, "/api/pos/ticket", b.ticket(code, 40, 25))
 	if statut != http.StatusConflict || rep["code"] != "solde_insuffisant" || rep["solde"].(float64) != 20 {

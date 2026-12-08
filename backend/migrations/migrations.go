@@ -190,6 +190,10 @@ func RunMigrations(app *pocketbase.PocketBase) error {
 		// customers, users et payment_methods, qu'elles désignent.
 		EnsureGiftCardsCollections,
 		AddGiftCardSelectValues,
+
+		// 31. Le détail des paiements d'un ticket : la route l'écrivait dans
+		// un champ absent du schéma, ignoré sans erreur.
+		AddPaymentsToInvoices,
 	}
 
 	for _, migrate := range migrations {
