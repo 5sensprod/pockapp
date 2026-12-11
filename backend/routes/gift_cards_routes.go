@@ -58,15 +58,25 @@ type reponseCarte struct {
 	IssuedOn      string  `json:"issued_on"`
 	ExpiresOn     string  `json:"expires_on"`
 	Status        string  `json:"status"`
+	// CodeSource : `genere` (tiré par PocketApp) ou `saisi` (carte déjà
+	// imprimée). NonSecable : la carte ne sert qu'une fois.
+	CodeSource string `json:"code_source"`
+	NonSecable bool   `json:"single_use"`
 }
 
 func versReponse(carte *models.Record) reponseCarte {
 	code := carte.GetString("code")
+	source := carte.GetString("code_source")
+	if source == "" {
+		source = giftcards.SourceGenere
+	}
 	return reponseCarte{
 		ID:            carte.Id,
 		Code:          code,
-		CodeAffiche:   giftcards.Afficher(code),
-		Contenu:       giftcards.Contenu(code),
+		CodeAffiche:   giftcards.AfficherCarte(code, source),
+		Contenu:       giftcards.ContenuCarte(code, source),
+		CodeSource:    source,
+		NonSecable:    carte.GetBool("single_use"),
 		InitialAmount: carte.GetFloat("initial_amount"),
 		Balance:       carte.GetFloat("balance"),
 		IssuedOn:      carte.GetString("issued_on"),
@@ -89,7 +99,8 @@ func repondreRefusCarte(c echo.Context, err error) error {
 	case "carte_inconnue":
 		statut = http.StatusNotFound
 	case "code_invalide", "montant_invalide", "montant_hors_bornes", "echeance_invalide",
-		"motif_absent", "origine_inconnue", "moyen_refuse", "email_invalide", "email_absent":
+		"motif_absent", "origine_inconnue", "moyen_refuse", "email_invalide", "email_absent",
+		"numero_invalide", "numero_ambigu", "client_inconnu":
 		statut = http.StatusBadRequest
 	}
 	corps := map[string]any{"code": e.Code, "message": e.Message}
@@ -128,6 +139,14 @@ type GiftCardSaleInput struct {
 	BuyerEmail   string          `json:"buyer_email"`
 	Note         string          `json:"note"`
 	Payment      PosPaymentEntry `json:"payment"`
+	// Le client à qui la carte est ASSOCIÉE (11 décembre 2026). Vide : carte
+	// sans client — `customer_id` reste alors le client de passage, qui ne
+	// sert qu'au document d'encaissement.
+	CardCustomerID string `json:"card_customer_id"`
+	// Le numéro d'une carte déjà imprimée ; vide : un code est tiré.
+	CardCode string `json:"card_code"`
+	// NonSecable : la carte s'utilise en une seule fois.
+	NonSecable bool `json:"single_use"`
 }
 
 // generateGiftCardSaleNumber numérote les ventes de cartes : CAD-AAAA-000001.
@@ -269,7 +288,17 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			document.Set("number", numero)
 			document.Set("invoice_type", "gift_card_sale")
 			document.Set("owner_company", in.OwnerCompany)
-			document.Set("customer", in.CustomerID)
+			// Le document d'encaissement porte le client de la carte s'il y en a
+			// un, le client de passage sinon.
+			clientDocument := in.CustomerID
+			if in.CardCustomerID != "" {
+				client, err := tx.FindRecordById("customers", in.CardCustomerID)
+				if err != nil || client.GetString("owner_company") != in.OwnerCompany {
+					return &giftcards.Erreur{Code: "client_inconnu", Message: "Ce client est introuvable."}
+				}
+				clientDocument = client.Id
+			}
+			document.Set("customer", clientDocument)
 			document.Set("currency", "EUR")
 			document.Set("fiscal_year", now.Year())
 			document.Set("date", now.Format("2006-01-02"))
@@ -323,7 +352,9 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 				Montant:      montant,
 				Jour:         jour,
 				Origine:      "vente",
-				Customer:     in.CustomerID,
+				Customer:     in.CardCustomerID,
+				CodeSaisi:    in.CardCode,
+				NonSecable:   in.NonSecable,
 				Email:        in.BuyerEmail,
 				SaleDocument: document.Id,
 				Note:         in.Note,
@@ -335,7 +366,8 @@ func RegisterGiftCardRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 			}
 
 			document.Set("items", []map[string]any{{
-				"name":           "Carte cadeau " + giftcards.Afficher(carte.GetString("code")),
+				"name": "Carte cadeau " + giftcards.AfficherCarte(
+					carte.GetString("code"), carte.GetString("code_source")),
 				"quantity":       1,
 				"unit_price_ttc": montant,
 				"total_ttc":      montant,

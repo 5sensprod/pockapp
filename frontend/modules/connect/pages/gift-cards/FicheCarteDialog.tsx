@@ -19,6 +19,7 @@ import {
 	type CarteCadeauRecord,
 	type MouvementCarte,
 	afficherCode,
+	contenuCode,
 	dateCarte,
 	refusCarte,
 	statutEffectif,
@@ -27,7 +28,8 @@ import {
 	useGesteCarte,
 	useMouvementsCarte,
 } from '@/lib/queries/gift-cards'
-import { Loader2, Mail, Printer } from 'lucide-react'
+import { useNavigate } from '@tanstack/react-router'
+import { Loader2, Mail, Printer, User } from 'lucide-react'
 import { useState } from 'react'
 import { ImprimerCarteDialog } from '@/modules/cash/components/terminal/gift-card/ImprimerCarteDialog'
 import { BadgeStatut, formatEuros } from './commun'
@@ -40,6 +42,7 @@ const LIBELLES_MOUVEMENT: Record<MouvementCarte['kind'], string> = {
 	annulation: 'Annulation',
 	ajustement: 'Ajustement',
 	prolongation: 'Prolongation',
+	abandon: 'Solde abandonné (non sécable)',
 }
 
 type Geste = 'cancel' | 'adjust' | 'extend'
@@ -165,12 +168,38 @@ export function FicheCarteDialog({
 		}
 	}
 
+	// Une carte associée à un client mène à sa fiche ; sinon la fiche de la
+	// carte reste ce qu'elle est (11 décembre 2026).
+	const navigate = useNavigate()
+	const client = carte.expand?.customer
+	const clientLie =
+		client && client.name !== 'Client de passage' ? client : null
+	const voirClient = () => {
+		if (!clientLie) return
+		onClose()
+		navigate({
+			to: '/connect/customers/$customerId',
+			params: { customerId: clientLie.id },
+			search: { tab: 'gift-cards' } as never,
+		})
+	}
+
 	return (
 		<Dialog open onOpenChange={(o) => !o && onClose()}>
-			<DialogContent className='sm:max-w-2xl'>
+			<DialogContent className='max-h-[92vh] overflow-y-auto sm:max-w-2xl'>
 				<DialogHeader>
-					<DialogTitle className='font-mono tracking-wide'>
-						{afficherCode(carte.code)}
+					<DialogTitle className='flex flex-wrap items-center gap-2 font-mono tracking-wide'>
+						{afficherCode(carte.code, carte.code_source)}
+						{carte.code_source === 'saisi' && (
+							<span className='rounded bg-muted px-1.5 py-0.5 font-sans text-xs font-normal text-muted-foreground'>
+								numéro de la carte imprimée
+							</span>
+						)}
+						{carte.single_use && (
+							<span className='rounded bg-amber-100 px-1.5 py-0.5 font-sans text-xs font-normal text-amber-800 dark:bg-amber-950 dark:text-amber-200'>
+								non sécable
+							</span>
+						)}
 					</DialogTitle>
 					<DialogDescription>
 						Vendue le {dateCarte(carte.issued_on)}
@@ -178,12 +207,25 @@ export function FicheCarteDialog({
 						{carte.expand?.sale_document?.number
 							? ` · encaissement ${carte.expand.sale_document.number}`
 							: ''}
-						{carte.expand?.customer?.name
-							? ` · ${carte.expand.customer.name}`
-							: ''}
 						{carte.buyer_email ? ` · ${carte.buyer_email}` : ''}
 					</DialogDescription>
 				</DialogHeader>
+
+				{clientLie && (
+					<button
+						type='button'
+						onClick={voirClient}
+						className='flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-muted'
+					>
+						<User className='h-4 w-4 text-muted-foreground' />
+						<span>
+							Carte de <span className='font-medium'>{clientLie.name}</span>
+						</span>
+						<span className='ml-auto text-xs text-muted-foreground'>
+							Voir la fiche client →
+						</span>
+					</button>
+				)}
 
 				<div className='grid grid-cols-3 gap-3'>
 					<div className='rounded-md border p-3'>
@@ -332,8 +374,8 @@ export function FicheCarteDialog({
 				{impression && (
 					<ImprimerCarteDialog
 						carte={{
-							codeAffiche: afficherCode(carte.code),
-							contenu: `AXE${carte.code}`,
+							codeAffiche: afficherCode(carte.code, carte.code_source),
+							contenu: contenuCode(carte.code, carte.code_source),
 							valeur: carte.initial_amount,
 							expiresOn: vue.expires_on,
 						}}

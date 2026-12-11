@@ -107,6 +107,10 @@ type Emission struct {
 	CreatedBy    string
 	// VendeurNom est gardé tel quel sur la carte (`seller_name`).
 	VendeurNom string
+	// CodeSaisi : le numéro d'une carte déjà imprimée. Vide : un code est tiré.
+	CodeSaisi string
+	// NonSecable : la carte s'utilise en une seule fois (`single_use`).
+	NonSecable bool
 }
 
 // Emettre crée une carte et son mouvement `emission`.
@@ -137,25 +141,46 @@ func Emettre(dao *daos.Dao, e Emission) (*models.Record, error) {
 		return nil, err
 	}
 
-	// Une collision sur 60 bits est improbable ; l'index unique la refuserait
-	// de toute façon. On retire quelques fois plutôt que d'échouer.
 	var code string
-	for essai := 0; essai < 5; essai++ {
-		if code, err = Generer(); err != nil {
-			return nil, err
+	source := SourceGenere
+	if strings.TrimSpace(e.CodeSaisi) != "" {
+		// Carte déjà imprimée : on garde SON numéro.
+		if code, err = NormaliserSaisi(e.CodeSaisi); err != nil {
+			return nil, refus("numero_invalide",
+				"Le numéro d'une carte s'écrit avec 4 à 32 lettres ou chiffres.")
 		}
-		if _, err := dao.FindFirstRecordByData("gift_cards", "code", code); err != nil {
-			break
+		// Un numéro qui se lirait comme un code PocketApp serait ambigu au scan.
+		if _, err := Normaliser(e.CodeSaisi); err == nil {
+			return nil, refus("numero_ambigu",
+				"Ce numéro a la forme d'un code PocketApp : laissez PocketApp tirer le code.")
 		}
-		code = ""
-	}
-	if code == "" {
-		return nil, errors.New("impossible de tirer un code de carte libre")
+		if _, err := dao.FindFirstRecordByData("gift_cards", "code", code); err == nil {
+			return nil, refus("numero_deja_utilise", "Une carte porte déjà ce numéro.")
+		}
+		source = SourceSaisi
+	} else {
+		// Une collision sur 60 bits est improbable ; l'index unique la
+		// refuserait de toute façon. On retire quelques fois plutôt que
+		// d'échouer.
+		for essai := 0; essai < 5; essai++ {
+			if code, err = Generer(); err != nil {
+				return nil, err
+			}
+			if _, err := dao.FindFirstRecordByData("gift_cards", "code", code); err != nil {
+				break
+			}
+			code = ""
+		}
+		if code == "" {
+			return nil, errors.New("impossible de tirer un code de carte libre")
+		}
 	}
 
 	carte := models.NewRecord(col)
 	carte.Set("owner_company", e.OwnerCompany)
 	carte.Set("code", code)
+	carte.Set("code_source", source)
+	carte.Set("single_use", e.NonSecable)
 	carte.Set("initial_amount", montant)
 	carte.Set("balance", 0.0)
 	carte.Set("issued_on", e.Jour)
@@ -176,21 +201,39 @@ func Emettre(dao *daos.Dao, e Emission) (*models.Record, error) {
 }
 
 // Trouver lit une carte d'une entreprise par la SAISIE de son code.
+//
+// Deux formes se cherchent, dans cet ordre : le code tiré par PocketApp
+// (`AXE-…`, contrôlé), puis le numéro d'une carte déjà imprimée, saisi à la
+// vente (`code_source = saisi`).
 func Trouver(dao *daos.Dao, ownerCompany, saisie string) (*models.Record, error) {
-	code, err := Normaliser(saisie)
-	if err != nil {
+	chercher := func(code string, source string) *models.Record {
+		filtre := "owner_company = {:societe} && code = {:code}"
+		if source == SourceSaisi {
+			filtre += " && code_source = 'saisi'"
+		}
+		cartes, err := dao.FindRecordsByFilter("gift_cards", filtre, "", 1, 0,
+			dbx.Params{"societe": ownerCompany, "code": code})
+		if err != nil || len(cartes) == 0 {
+			return nil
+		}
+		return cartes[0]
+	}
+	code, errGenere := Normaliser(saisie)
+	if errGenere == nil {
+		if carte := chercher(code, SourceGenere); carte != nil {
+			return carte, nil
+		}
+	}
+	numero, errSaisi := NormaliserSaisi(saisie)
+	if errSaisi == nil {
+		if carte := chercher(numero, SourceSaisi); carte != nil {
+			return carte, nil
+		}
+	}
+	if errGenere != nil && errSaisi != nil {
 		return nil, refus("code_invalide", "Ce code n'est pas celui d'une carte cadeau.")
 	}
-	cartes, err := dao.FindRecordsByFilter(
-		"gift_cards",
-		"owner_company = {:societe} && code = {:code}",
-		"", 1, 0,
-		dbx.Params{"societe": ownerCompany, "code": code},
-	)
-	if err != nil || len(cartes) == 0 {
-		return nil, refus("carte_inconnue", "Aucune carte cadeau ne porte ce code.")
-	}
-	return cartes[0], nil
+	return nil, refus("carte_inconnue", "Aucune carte cadeau ne porte ce code.")
 }
 
 // Debiter retire `montant` d'une carte désignée par sa saisie, pour le
@@ -222,6 +265,17 @@ func Debiter(dao *daos.Dao, ownerCompany, saisie string, montant float64, invoic
 	}
 	if err := ecrire(dao, carte, "utilisation", -montant, invoiceID, "", userID); err != nil {
 		return nil, err
+	}
+	// Carte non sécable : elle ne sert qu'une fois. Ce qui reste est
+	// abandonné — un mouvement l'écrit, la carte passe à zéro. Aucun argent ne
+	// bouge : il a été encaissé à la vente de la carte.
+	if carte.GetBool("single_use") {
+		if reste := arrondi(carte.GetFloat("balance")); reste > 0 {
+			if err := ecrire(dao, carte, "abandon", -reste, invoiceID,
+				"Carte non sécable : solde restant abandonné", userID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return carte, nil
 }

@@ -129,6 +129,7 @@ func banc(t *testing.T) (*pocketbase.PocketBase, string) {
 	}
 	for _, m := range []func(*pocketbase.PocketBase) error{
 		migrations.AddSellerNameToGiftCards, migrations.AddEmailStateToGiftCards,
+		migrations.AddGiftCardOptions,
 	} {
 		if err := m(app); err != nil {
 			t.Fatalf("migration: %v", err)

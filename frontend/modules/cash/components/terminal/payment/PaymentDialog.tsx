@@ -448,6 +448,20 @@ export function PaymentDialog({
 											Le montant dépasse le solde de la carte.
 										</p>
 									)}
+									{carte?.single_use &&
+										pendingAmountNum > 0 &&
+										carte.balance - pendingAmountNum > 0.005 && (
+											// Non sécable : la carte ne sert qu'une fois. Ce qui
+											// reste après ce paiement est abandonné par le serveur
+											// (Debiter, backend/giftcards/cartes.go).
+											<p className='rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200'>
+												Carte non sécable : elle ne sert qu’une fois. Les{' '}
+												<strong>
+													{(carte.balance - pendingAmountNum).toFixed(2)} €
+												</strong>{' '}
+												restants seront perdus.
+											</p>
+										)}
 									{carteDepasse && (
 										<p className='text-sm text-destructive'>
 											Une carte cadeau ne rend pas de monnaie : le montant ne

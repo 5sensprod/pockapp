@@ -98,9 +98,9 @@ func ComposerMessage(nature string, carte, dernier *models.Record, magasin strin
 	if _, err := mail.ParseAddress(adresse); err != nil {
 		return Message{}, fmt.Errorf("adresse e-mail invalide : %q", adresse)
 	}
-	code := Masquer(carte.GetString("code"))
+	code := MasquerCarte(carte.GetString("code"), carte.GetString("code_source"))
 	if nature == MailVente {
-		code = Afficher(carte.GetString("code"))
+		code = AfficherCarte(carte.GetString("code"), carte.GetString("code_source"))
 	}
 	solde := euros(carte.GetFloat("balance"))
 	fin := dateFr(carte.GetString("expires_on"))

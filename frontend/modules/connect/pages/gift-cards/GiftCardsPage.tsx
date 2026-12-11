@@ -170,7 +170,7 @@ export function GiftCardsPage() {
 										onClick={() => setOuverte(c)}
 									>
 										<TableCell className='font-mono text-sm'>
-											{afficherCode(c.code)}
+											{afficherCode(c.code, c.code_source)}
 										</TableCell>
 										<TableCell>
 											{c.expand?.customer?.name ?? c.buyer_email ?? '—'}

@@ -99,12 +99,15 @@ interface CustomerDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	customer?: Customer | null
+	/** Rend le client CRÉÉ (pas modifié), pour le choisir aussitôt. */
+	onCreated?: (client: { id: string; name: string; email?: string }) => void
 }
 
 export function CustomerDialog({
 	open,
 	onOpenChange,
 	customer = null,
+	onCreated,
 }: CustomerDialogProps) {
 	const isEdit = !!customer
 	const createCustomer = useCreateCustomer()
@@ -175,8 +178,13 @@ export function CustomerDialog({
 					payment_terms: isIndividual ? undefined : data.payment_terms,
 				}
 
-				await createCustomer.mutateAsync(payload)
+				const cree = (await createCustomer.mutateAsync(payload)) as unknown as {
+					id: string
+					name: string
+					email?: string
+				}
 				toast.success('Client créé avec succès')
+				onCreated?.(cree)
 			}
 
 			onOpenChange(false)

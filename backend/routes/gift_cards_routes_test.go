@@ -192,10 +192,20 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 		t.Fatalf("%d tickets écrits, attendu 1 : un ticket refusé par la carte a été gardé", n)
 	}
 
-	// 4. Un code faux est refusé avant toute écriture.
+	// 4. Un code faux est refusé et aucun ticket n'est écrit. Depuis les
+	//    numéros saisis (11 décembre 2026), un code PocketApp mal tapé peut se
+	//    lire comme un numéro de carte imprimée : il est alors INCONNU, pas
+	//    invalide. Une saisie impossible dans les deux formes reste invalide.
 	statut, rep = b.post(t, "/api/pos/ticket", b.ticket("AXE-0000-0000-0000-1", 10, 10))
+	if statut != http.StatusNotFound || rep["code"] != "carte_inconnue" {
+		t.Fatalf("code inconnu attendu : %d %v", statut, rep)
+	}
+	statut, rep = b.post(t, "/api/pos/ticket", b.ticket("a/b", 10, 10))
 	if statut != http.StatusBadRequest || rep["code"] != "code_invalide" {
 		t.Fatalf("code invalide attendu : %d %v", statut, rep)
+	}
+	if n := b.compter(t, "number ~ 'TIK-'"); n != 1 {
+		t.Fatalf("%d tickets écrits, attendu 1", n)
 	}
 
 	// 5. Une carte ne rend pas de monnaie.
@@ -302,5 +312,44 @@ func TestCarteCadeauDeBoutEnBout(t *testing.T) {
 	_ = json.Unmarshal(enr.Body.Bytes(), &encours)
 	if enr.Code != http.StatusOK || encours["encours"].(float64) != 70 || encours["actives"].(float64) != 2 {
 		t.Fatalf("encours : %d %v", enr.Code, encours)
+	}
+
+	// 11. Une carte déjà imprimée, associée à un client, non sécable : le
+	//     document d'encaissement porte le client, la carte garde SON numéro,
+	//     et son unique usage abandonne le reste.
+	statut, rep = b.post(t, "/api/gift-cards/sell", map[string]any{
+		"owner_company": b.societe, "cash_register": b.caisse, "customer_id": "inexistant",
+		"card_customer_id": b.client, "card_code": "CARTE-0042", "single_use": true, "amount": 25,
+		"payment": map[string]any{"method_code": "card", "method_label": "Carte bancaire",
+			"accounting_category": "card"},
+	})
+	if statut != http.StatusCreated {
+		t.Fatalf("vente avec options : %d %v", statut, rep)
+	}
+	imprimee := rep["card"].(map[string]any)
+	if imprimee["code_affiche"] != "CARTE0042" || imprimee["single_use"] != true || imprimee["code_source"] != "saisi" {
+		t.Fatalf("carte imprimée : %v", imprimee)
+	}
+	docOptions, _ := b.app.Dao().FindRecordById("invoices", rep["document_id"].(string))
+	carteOptions, _ := b.app.Dao().FindRecordById("gift_cards", imprimee["id"].(string))
+	if docOptions.GetString("customer") != b.client || carteOptions.GetString("customer") != b.client {
+		t.Fatalf("client : document %q, carte %q", docOptions.GetString("customer"), carteOptions.GetString("customer"))
+	}
+	if statut, rep = b.post(t, "/api/pos/ticket", b.ticket("carte-0042", 10, 10)); statut != http.StatusCreated {
+		t.Fatalf("ticket payé par la carte imprimée : %d %v", statut, rep)
+	}
+	carteOptions, _ = b.app.Dao().FindRecordById("gift_cards", imprimee["id"].(string))
+	if carteOptions.GetFloat("balance") != 0 || carteOptions.GetString("status") != "epuisee" {
+		t.Fatalf("carte non sécable après usage : %.2f, %s",
+			carteOptions.GetFloat("balance"), carteOptions.GetString("status"))
+	}
+	// Un client d'une autre entreprise, ou inconnu, est refusé.
+	statut, rep = b.post(t, "/api/gift-cards/sell", map[string]any{
+		"owner_company": b.societe, "customer_id": b.client, "card_customer_id": "inconnu", "amount": 25,
+		"payment": map[string]any{"method_code": "card", "method_label": "Carte bancaire",
+			"accounting_category": "card"},
+	})
+	if statut != http.StatusBadRequest || rep["code"] != "client_inconnu" {
+		t.Fatalf("client inconnu : %d %v", statut, rep)
 	}
 }

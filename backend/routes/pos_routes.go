@@ -310,7 +310,7 @@ func RegisterPosRoutes(app *pocketbase.PocketBase, router *echo.Echo) {
 					Code: "moyen_refuse", Message: "Un code de carte n'accompagne qu'un moyen « Carte cadeau ».",
 				})
 			}
-			code, err := giftcards.Normaliser(p.GiftCardCode)
+			code, err := giftcards.NormaliserSaisieCarte(p.GiftCardCode)
 			if err != nil {
 				return repondreRefusCarte(c, &giftcards.Erreur{
 					Code: "code_invalide", Message: "Ce code n'est pas celui d'une carte cadeau.",

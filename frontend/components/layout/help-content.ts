@@ -335,7 +335,10 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 		ouCliquer: [
 			'Terminal de vente : bouton « Carte cadeau » en haut à droite. Ou PocketConnect > Cartes cadeaux > « Vendre une carte ».',
 			'Choisir le montant (20, 30, 50, 100 € ou un autre montant entre 5 et 500 €).',
-			'Choisir le moyen de paiement, saisir l’e-mail du client si possible, puis « Encaisser ».',
+			'Choisir le moyen de paiement.',
+			'Client (facultatif) : chercher un client existant ou le créer avec le bouton à côté ; sinon, saisir juste un e-mail. Un client sans e-mail : saisir son adresse, elle est enregistrée sur sa fiche.',
+			'Carte déjà imprimée : activer l’option et scanner ou saisir son numéro. Non sécable : activer l’option pour une carte utilisable en une seule fois.',
+			'« Encaisser ».',
 			'Le code de la carte s’affiche : « Imprimer la carte » sort l’étiquette du code, à coller sur la carte physique.',
 		],
 		details: [
@@ -362,6 +365,8 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 			'Une fois : Caisse > Configuration caisse > Moyens de paiement > « Gérer tout » > « Modifier » sur la carte cadeau > Catégorie comptable « Carte cadeau ». Sans cela, aucun code n’est demandé.',
 			'Une carte expirée, annulée ou épuisée est refusée ; le ticket n’est alors pas enregistré.',
 			'Une carte ne rend pas de monnaie.',
+			'Carte non sécable : elle ne sert qu’une fois. Si l’achat est inférieur à son solde, le reste est perdu ; la caisse l’annonce avant de confirmer.',
+			'Une carte déjà imprimée se scanne ou se saisit avec son propre numéro.',
 			'Le code s’écrit avec ou sans tirets, en majuscules ou en minuscules.',
 		],
 	},
@@ -380,6 +385,7 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 			'Cliquer une carte : sa fiche montre qui l’a vendue, son historique (achats, remboursements) et permet de réimprimer l’étiquette.',
 		],
 		details: [
+			'Une carte associée à un client se retrouve aussi dans l’onglet « Cartes cadeaux » de sa fiche client ; depuis la carte, « Voir la fiche client » y mène.',
 			'Administrateur, sur la fiche : ajuster le solde, prolonger ou annuler la carte, avec un motif obligatoire.',
 			'Le lendemain de sa date de fin, une carte passe en « Expirée » et son solde restant est retiré.',
 		],

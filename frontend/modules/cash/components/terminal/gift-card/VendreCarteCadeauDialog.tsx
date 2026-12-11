@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider'
 import { openCashDrawer } from '@/lib/pos/posPrint'
 import { loadPosPrinterSettings } from '@/lib/pos/printerSettings'
@@ -31,6 +32,11 @@ import { usePaymentMethods } from '@/lib/queries/payment-methods'
 import { usePocketBase } from '@/lib/use-pocketbase'
 import { Gift, Loader2, Printer } from 'lucide-react'
 import * as React from 'react'
+import {
+	type ClientCarte,
+	ChoixClientCarte,
+	emailDuClient,
+} from './ChoixClientCarte'
 import { ImprimerCarteDialog } from './ImprimerCarteDialog'
 
 // Bornes D7 — le serveur les fait respecter (backend/giftcards/cartes.go).
@@ -71,6 +77,20 @@ export function VendreCarteCadeauDialog({
 		null,
 	)
 	const [impression, setImpression] = React.useState(false)
+	// Options du 11 décembre 2026 : client associé, carte déjà imprimée, non
+	// sécable.
+	const [client, setClient] = React.useState<ClientCarte | null>(null)
+	const [dejaImprimee, setDejaImprimee] = React.useState(false)
+	const [numero, setNumero] = React.useState('')
+	const [nonSecable, setNonSecable] = React.useState(false)
+	// Un client choisi SANS e-mail : celui qu'on saisit est enregistré sur
+	// sa fiche, pour qu'il reçoive le code et ses relevés.
+	const clientSansEmail = client !== null && emailDuClient(client) === ''
+
+	const choisirClient = (c: ClientCarte | null) => {
+		setClient(c)
+		setEmail(emailDuClient(c))
+	}
 
 	// Une carte ne se paie pas avec une carte.
 	const moyens =
@@ -89,6 +109,7 @@ export function VendreCarteCadeauDialog({
 		montantValide &&
 		methode !== null &&
 		(!especes || recu === '' || recuNum >= montantNum) &&
+		(!dejaImprimee || numero.trim().length >= 4) &&
 		!vendre.isPending
 
 	const reinitialiser = () => {
@@ -98,6 +119,10 @@ export function VendreCarteCadeauDialog({
 		setEmail('')
 		setErreur(null)
 		setResultat(null)
+		setClient(null)
+		setDejaImprimee(false)
+		setNumero('')
+		setNonSecable(false)
 	}
 
 	const fermer = (ouvert: boolean) => {
@@ -109,14 +134,26 @@ export function VendreCarteCadeauDialog({
 		if (!peutVendre || !methode || !activeCompanyId) return
 		setErreur(null)
 		try {
-			const client = await getOrCreateDefaultCustomer(pb, activeCompanyId)
+			const passage = await getOrCreateDefaultCustomer(pb, activeCompanyId)
+			const adresse = email.trim()
+			// L'e-mail saisi pour un client qui n'en avait pas va sur sa fiche.
+			// Un échec ici n'empêche pas la vente : l'adresse part avec la carte.
+			if (client && clientSansEmail && adresse) {
+				await pb
+					.collection('customers')
+					.update(client.id, { email: adresse })
+					.catch(() => {})
+			}
 			const r = await vendre.mutateAsync({
 				owner_company: activeCompanyId,
 				cash_register: cashRegisterId,
 				session_id: sessionId,
-				customer_id: client,
+				customer_id: passage,
+				card_customer_id: client?.id,
+				card_code: dejaImprimee ? numero.trim() : undefined,
+				single_use: nonSecable || undefined,
 				amount: montantNum,
-				buyer_email: email.trim() || undefined,
+				buyer_email: adresse || undefined,
 				payment: {
 					method_code: methode.code,
 					method_label: methode.name,
@@ -150,7 +187,7 @@ export function VendreCarteCadeauDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={fermer}>
-			<DialogContent className='sm:max-w-md'>
+			<DialogContent className='max-h-[92vh] overflow-y-auto sm:max-w-md'>
 				<DialogHeader>
 					<DialogTitle className='flex items-center gap-2'>
 						<Gift className='h-5 w-5' />
@@ -171,6 +208,7 @@ export function VendreCarteCadeauDialog({
 							<div className='mt-1 text-sm text-muted-foreground'>
 								{resultat.card.balance.toFixed(2)} € · valable jusqu'au{' '}
 								{dateCarte(resultat.card.expires_on)}
+								{resultat.card.single_use && ' · non sécable'}
 							</div>
 						</div>
 						<p className='text-sm text-muted-foreground'>
@@ -277,16 +315,64 @@ export function VendreCarteCadeauDialog({
 						)}
 
 						<div className='space-y-2'>
+							<Label>Client (facultatif)</Label>
+							<ChoixClientCarte
+								companyId={activeCompanyId}
+								client={client}
+								onChange={choisirClient}
+							/>
+						</div>
+
+						<div className='space-y-2'>
 							<Label htmlFor='email-carte'>
-								E-mail de l'acheteur (facultatif)
+								{client ? 'E-mail du client' : 'E-mail (facultatif)'}
 							</Label>
 							<Input
 								id='email-carte'
 								type='email'
 								value={email}
 								onChange={(e) => setEmail(e.target.value)}
-								placeholder='Pour le relevé de solde et le rappel d’échéance'
+								placeholder='Pour le code, le relevé de solde et le rappel d’échéance'
 							/>
+							{clientSansEmail && (
+								<p className='text-xs text-amber-600'>
+									Ce client n’a pas d’e-mail : saisissez-le pour qu’il reçoive
+									le code et ses relevés. Il sera enregistré sur sa fiche.
+								</p>
+							)}
+						</div>
+
+						<div className='space-y-3 rounded-md border p-3'>
+							<label className='flex items-center justify-between gap-3'>
+								<span className='text-sm'>
+									Carte déjà imprimée
+									<span className='block text-xs text-muted-foreground'>
+										Garder son propre numéro au lieu d’en créer un
+									</span>
+								</span>
+								<Switch
+									checked={dejaImprimee}
+									onCheckedChange={setDejaImprimee}
+								/>
+							</label>
+							{dejaImprimee && (
+								<Input
+									autoFocus
+									value={numero}
+									onChange={(e) => setNumero(e.target.value)}
+									placeholder='Scanner ou saisir le numéro de la carte'
+									className='font-mono uppercase'
+								/>
+							)}
+							<label className='flex items-center justify-between gap-3'>
+								<span className='text-sm'>
+									Non sécable
+									<span className='block text-xs text-muted-foreground'>
+										Utilisable en une seule fois : le reste éventuel est perdu
+									</span>
+								</span>
+								<Switch checked={nonSecable} onCheckedChange={setNonSecable} />
+							</label>
 						</div>
 
 						{erreur && <p className='text-sm text-destructive'>{erreur}</p>}

@@ -234,3 +234,52 @@ func AddEmailStateToGiftCards(app *pocketbase.PocketBase) error {
 	}
 	return app.Dao().SaveCollection(col)
 }
+
+// AddGiftCardOptions ajoute aux cartes cadeaux (11 décembre 2026) :
+//   - `code_source` : `genere` (tiré par PocketApp) ou `saisi` (numéro d'une
+//     carte déjà imprimée). Vide sur les cartes antérieures : lu `genere` ;
+//   - `single_use` : la carte est NON SÉCABLE, elle ne sert qu'une fois ;
+//   - le mouvement `abandon` : le solde qu'une carte non sécable laisse après
+//     son unique usage. Idempotente.
+func AddGiftCardOptions(app *pocketbase.PocketBase) error {
+	dao := app.Dao()
+	cartes, err := dao.FindCollectionByNameOrId("gift_cards")
+	if err != nil {
+		return err
+	}
+	change := false
+	if cartes.Schema.GetFieldByName("code_source") == nil {
+		cartes.Schema.AddField(&schema.SchemaField{
+			Name: "code_source", Type: schema.FieldTypeSelect,
+			Options: &schema.SelectOptions{MaxSelect: 1, Values: []string{"genere", "saisi"}},
+		})
+		change = true
+	}
+	if cartes.Schema.GetFieldByName("single_use") == nil {
+		cartes.Schema.AddField(&schema.SchemaField{Name: "single_use", Type: schema.FieldTypeBool})
+		change = true
+	}
+	if change {
+		if err := dao.SaveCollection(cartes); err != nil {
+			return err
+		}
+	}
+
+	mouvements, err := dao.FindCollectionByNameOrId("gift_card_movements")
+	if err != nil {
+		return err
+	}
+	kind := mouvements.Schema.GetFieldByName("kind")
+	if kind == nil {
+		return nil
+	}
+	if err := kind.InitOptions(); err != nil {
+		return err
+	}
+	opts, ok := kind.Options.(*schema.SelectOptions)
+	if !ok || contientValeur(opts.Values, "abandon") {
+		return nil
+	}
+	opts.Values = append(opts.Values, "abandon")
+	return dao.SaveCollection(mouvements)
+}

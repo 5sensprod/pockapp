@@ -1,7 +1,7 @@
 // frontend/modules/connect/pages/customers/CustomerDetailTabs.tsx
 //
 // Tabs extraites de CustomerDetailPage.
-// Contient : Factures | Devis | Bons de commande | Produits d'occasion
+// Contient : Factures | Devis | Bons de commande | Cartes cadeaux | Produits d'occasion
 // Clic sur une ligne → navigation directe vers le détail avec contexte from=customer
 
 import { Badge } from '@/components/ui/badge'
@@ -27,6 +27,7 @@ import {
 	ClipboardList,
 	Clock,
 	FileText,
+	Gift,
 	Guitar,
 	Plus,
 	Receipt,
@@ -35,6 +36,8 @@ import {
 import { useDocumentNavigation } from '../../hooks/useDocumentNavigation'
 import { formatCurrency, formatDate } from '../../utils/formatters'
 import { getQuoteStatus } from '../../utils/statusConfig'
+import { useCartesDuClient } from '@/lib/queries/gift-cards'
+import { CartesCadeauxTab } from './CartesCadeauxTab'
 import { ConsignmentTab } from './ConsignmentTab'
 import { CustomerOrdersTab } from './CustomerOrdersTab'
 
@@ -93,6 +96,7 @@ export function CustomerDetailTabs({
 		consignmentCount > 0
 	const displayedTab =
 		activeTab === 'consignment' && !showConsignmentTab ? 'invoices' : activeTab
+	const { data: cartes = [] } = useCartesDuClient(customerId)
 
 	// ── DESIGN DES ONGLETS ───────────────────────────────────────────────────
 	const sharedTabsList = (
@@ -125,6 +129,17 @@ export function CustomerDetailTabs({
 			>
 				<ClipboardList className='h-5 w-5' />
 				Commandes
+			</TabsTrigger>
+
+			{/* biome-ignore lint/a11y/useFocusableInteractive: <explanation> */}
+			<div role='separator' className='h-5 w-px bg-border' />
+
+			<TabsTrigger
+				value='gift-cards'
+				className='p-0 gap-2 text-base sm:text-lg font-semibold tracking-tight text-muted-foreground hover:text-foreground data-[state=active]:text-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors'
+			>
+				<Gift className='h-5 w-5' />
+				Cartes cadeaux ({cartes.length})
 			</TabsTrigger>
 
 			{showConsignmentTab && (
@@ -407,6 +422,18 @@ export function CustomerDetailTabs({
 					</CardHeader>
 					<CardContent className='pt-6'>
 						<CustomerOrdersTab customerId={customerId} />
+					</CardContent>
+				</Card>
+			</TabsContent>
+
+			{/* ── Tab Cartes cadeaux ───────────────────────────────────────────── */}
+			<TabsContent value='gift-cards' className='mt-0'>
+				<Card>
+					<CardHeader className='flex flex-row items-center justify-between pb-4 border-b border-border/40'>
+						{sharedTabsList}
+					</CardHeader>
+					<CardContent className='pt-6'>
+						<CartesCadeauxTab customerId={customerId} />
 					</CardContent>
 				</Card>
 			</TabsContent>

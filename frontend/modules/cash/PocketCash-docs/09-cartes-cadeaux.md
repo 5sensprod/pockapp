@@ -451,3 +451,27 @@ Gardien : `backend/reports/z_cartes_test.go` — une journée complète au
 centime (vente de 50 € en espèces, ticket de 30 € payé par carte, ticket de
 40 € dont 15 € par carte, avoir de 30 € recrédité) : encaissé 75 €, soit 50 €
 d'espèces et 25 € de CB, au Z comme au X.
+
+## 14. Options du 11 décembre 2026
+
+- **Non sécable** (`single_use`) : la carte ne sert qu'une fois. `Debiter`
+  écrit l'achat, puis un mouvement **`abandon`** du reste : la carte passe à
+  zéro (`epuisee`). Aucun argent ne bouge — il a été encaissé à la vente —, le
+  Z n'a donc rien à dire (le journal ne lit que `utilisation` et `recredit`).
+  La caisse annonce la perte avant de confirmer.
+- **Carte déjà imprimée** (`code_source = saisi`) : la vente garde SON numéro
+  (`NormaliserSaisi` : 4 à 32 lettres ou chiffres, sans espaces ni tirets).
+  `Trouver` cherche d'abord un code PocketApp, puis un numéro saisi. Refus :
+  `numero_invalide`, `numero_deja_utilise`, et `numero_ambigu` pour un numéro
+  qui aurait la forme d'un code PocketApp. Un code PocketApp mal tapé peut donc
+  revenir `carte_inconnue` plutôt que `code_invalide`.
+- **Client associé** (`card_customer_id`) : choisi ou créé à la vente
+  (`ChoixClientCarte.tsx`) ; le document d'encaissement porte alors ce client
+  au lieu du client de passage, qui n'est plus jamais associé à une carte. Un
+  client sans e-mail : l'adresse saisie est enregistrée sur sa fiche. Un simple
+  e-mail sans client reste possible.
+- **Fiche client** : onglet « Cartes cadeaux » (`CartesCadeauxTab.tsx`), et la
+  fiche d'une carte associée mène à son client (`?tab=gift-cards`).
+
+Gardiens : `backend/giftcards/options_test.go`, étape 11 de
+`gift_cards_routes_test.go`.

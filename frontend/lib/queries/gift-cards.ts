@@ -22,7 +22,13 @@ export interface CarteCadeau {
 	issued_on: string
 	expires_on: string
 	status: 'active' | 'epuisee' | 'expiree' | 'annulee'
+	/** `genere` (tiré par PocketApp) ou `saisi` (carte déjà imprimée). */
+	code_source?: SourceCode
+	/** Non sécable : la carte ne sert qu'une fois, le reste est abandonné. */
+	single_use?: boolean
 }
+
+export type SourceCode = 'genere' | 'saisi'
 
 export interface RefusCarte {
 	code: string
@@ -75,6 +81,12 @@ export interface VenteCarteInput {
 	cash_register?: string
 	session_id?: string
 	customer_id: string
+	/** Client à qui la carte est associée (facultatif). */
+	card_customer_id?: string
+	/** Numéro d'une carte déjà imprimée ; absent : PocketApp tire un code. */
+	card_code?: string
+	/** La carte s'utilise en une seule fois. */
+	single_use?: boolean
 	amount: number
 	buyer_email?: string
 	note?: string
@@ -127,6 +139,8 @@ export interface CarteCadeauRecord {
 	expires_on: string
 	status: StatutCarte
 	origin: 'vente'
+	code_source?: SourceCode
+	single_use?: boolean
 	buyer_email?: string
 	note?: string
 	/** Nom du vendeur, gardé à la vente. */
@@ -155,6 +169,7 @@ export interface MouvementCarte {
 		| 'annulation'
 		| 'ajustement'
 		| 'prolongation'
+		| 'abandon'
 	amount: number
 	balance_after: number
 	reason?: string
@@ -174,9 +189,14 @@ export interface EncoursCartes {
 }
 
 /** Forme imprimée d'un code stocké (miroir de giftcards.Afficher). */
-export function afficherCode(code: string): string {
-	if (code.length !== 13) return code
+export function afficherCode(code: string, source?: SourceCode): string {
+	if (source === 'saisi' || code.length !== 13) return code
 	return `AXE-${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8, 12)}-${code.slice(12)}`
+}
+
+/** Ce que porte le code-barres (miroir de giftcards.ContenuCarte). */
+export function contenuCode(code: string, source?: SourceCode): string {
+	return source === 'saisi' ? code : `AXE${code}`
 }
 
 /**
@@ -354,5 +374,20 @@ export function useGesteCarte() {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['gift-cards'] })
 		},
+	})
+}
+
+/** Les cartes associées à un client — onglet de sa fiche. */
+export function useCartesDuClient(customerId?: string) {
+	const pb = usePocketBase()
+	return useQuery({
+		queryKey: ['gift-cards', 'customer', customerId],
+		enabled: !!customerId,
+		queryFn: async () =>
+			await pb.collection('gift_cards').getFullList<CarteCadeauRecord>({
+				filter: pb.filter('customer = {:c}', { c: customerId }),
+				sort: '-created',
+				expand: 'customer,sale_document',
+			}),
 	})
 }

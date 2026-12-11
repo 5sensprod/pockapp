@@ -200,6 +200,9 @@ func RunMigrations(app *pocketbase.PocketBase) error {
 
 		// 33. L'issue du dernier e-mail d'une carte cadeau.
 		AddEmailStateToGiftCards,
+
+		// 34. Cartes non sécables, numéros de cartes déjà imprimées.
+		AddGiftCardOptions,
 	}
 
 	for _, migrate := range migrations {
