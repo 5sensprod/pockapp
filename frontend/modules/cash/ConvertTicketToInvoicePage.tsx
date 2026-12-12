@@ -198,6 +198,12 @@ export function ConvertTicketToInvoicePage() {
 				is_paid: ticket.is_paid ?? true,
 				paid_at: ticket.paid_at ?? new Date().toISOString(),
 				payment_method: safePaymentMethod as any,
+				// Le code hérité ne connaît pas les moyens personnalisés (carte
+				// cadeau, Pass Culture…) : sans le libellé du ticket, la facture
+				// disait « Autre » (12 décembre 2026).
+				payment_method_label:
+					(ticket as { payment_method_label?: string }).payment_method_label ||
+					undefined,
 				items: ticket.items,
 				total_ht: ticket.total_ht,
 				total_tva: ticket.total_tva,

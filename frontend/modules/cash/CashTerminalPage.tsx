@@ -437,7 +437,22 @@ export function CashTerminalPage() {
 			totalTtcValue: number
 			taxAmountValue: number
 			totalSavingsValue?: number
+			/** Les moyens RÉELLEMENT encaissés. La fenêtre de paiement les passe à
+			 * `handleConfirmPayment` sans remplir `paymentEntries` : relire l'état
+			 * imprimait « Autre » (carte cadeau, 12 décembre 2026). */
+			entries?: PaymentEntry[]
 		}) => {
+			const moyens = args.entries ?? paymentEntries
+			const especes = moyens.filter(
+				(e) => e.method.accounting_category === 'cash',
+			)
+			const recuEspeces = especes.reduce((s, e) => s + e.amount, 0)
+			const horsEspeces = moyens
+				.filter((e) => e.method.accounting_category !== 'cash')
+				.reduce((s, e) => s + e.amount, 0)
+			const monnaie = args.entries
+				? Math.max(0, recuEspeces - (args.totalTtcValue - horsEspeces))
+				: change
 			const lineDiscountsTotalTtc = cartManager.cart.reduce((sum, item) => {
 				const baseTtc = item.unitPrice * item.quantity
 				const effectiveTtc = getLineTotalTtc(item)
@@ -503,23 +518,11 @@ export function CashTerminalPage() {
 						? args.totalSavingsValue
 						: undefined,
 				paymentMethod:
-					paymentEntries.length > 0
-						? paymentEntries.length === 1
-							? paymentEntries[0].method.name
-							: paymentEntries.map((e) => e.method.name).join(' + ')
+					moyens.length > 0
+						? moyens.map((e) => e.method.name).join(' + ')
 						: 'Autre',
-				received: paymentEntries.some(
-					(e) => e.method.accounting_category === 'cash',
-				)
-					? paymentEntries
-							.filter((e) => e.method.accounting_category === 'cash')
-							.reduce((s, e) => s + e.amount, 0)
-					: undefined,
-				change: paymentEntries.some(
-					(e) => e.method.accounting_category === 'cash',
-				)
-					? change
-					: undefined,
+				received: especes.length > 0 ? recuEspeces : undefined,
+				change: especes.length > 0 ? monnaie : undefined,
 				vatBreakdown: vatBreakdown.map((vb) => ({
 					rate: vb.rate,
 					baseHt: vb.base_ht,
@@ -638,6 +641,7 @@ export function CashTerminalPage() {
 							totalSavingsValue:
 								backendTotals.line_discounts_ttc +
 								backendTotals.cart_discount_ttc,
+							entries,
 						})
 						await printReceipt({
 							printerName: printerSettings.printerName,
