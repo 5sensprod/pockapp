@@ -51,6 +51,9 @@ interface Props {
 	 *  magasin, dans la session du jour. */
 	cashRegisterId?: string
 	sessionId?: string
+	/** Depuis la fiche d'un client : la carte lui est associée d'office
+	 *  (12 décembre 2026). On peut encore le retirer. */
+	clientInitial?: ClientCarte
 }
 
 function round2(v: number) {
@@ -62,6 +65,7 @@ export function VendreCarteCadeauDialog({
 	onOpenChange,
 	cashRegisterId,
 	sessionId,
+	clientInitial,
 }: Props) {
 	const pb = usePocketBase()
 	const { activeCompanyId } = useActiveCompany()
@@ -86,6 +90,15 @@ export function VendreCarteCadeauDialog({
 	// Un client choisi SANS e-mail : celui qu'on saisit est enregistré sur
 	// sa fiche, pour qu'il reçoive le code et ses relevés.
 	const clientSansEmail = client !== null && emailDuClient(client) === ''
+
+	// À chaque ouverture, pas à chaque rendu : retirer le client reste possible.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: ouverture seule
+	React.useEffect(() => {
+		if (open && clientInitial) {
+			setClient(clientInitial)
+			setEmail(emailDuClient(clientInitial))
+		}
+	}, [open])
 
 	const choisirClient = (c: ClientCarte | null) => {
 		setClient(c)
@@ -343,7 +356,10 @@ export function VendreCarteCadeauDialog({
 						</div>
 
 						<div className='space-y-3 rounded-md border p-3'>
-							<label className='flex items-center justify-between gap-3'>
+							<label
+								htmlFor='carte-deja-imprimee'
+								className='flex items-center justify-between gap-3'
+							>
 								<span className='text-sm'>
 									Carte déjà imprimée
 									<span className='block text-xs text-muted-foreground'>
@@ -351,6 +367,7 @@ export function VendreCarteCadeauDialog({
 									</span>
 								</span>
 								<Switch
+									id='carte-deja-imprimee'
 									checked={dejaImprimee}
 									onCheckedChange={setDejaImprimee}
 								/>
@@ -364,14 +381,21 @@ export function VendreCarteCadeauDialog({
 									className='font-mono uppercase'
 								/>
 							)}
-							<label className='flex items-center justify-between gap-3'>
+							<label
+								htmlFor='carte-non-secable'
+								className='flex items-center justify-between gap-3'
+							>
 								<span className='text-sm'>
 									Non sécable
 									<span className='block text-xs text-muted-foreground'>
 										Utilisable en une seule fois : le reste éventuel est perdu
 									</span>
 								</span>
-								<Switch checked={nonSecable} onCheckedChange={setNonSecable} />
+								<Switch
+									id='carte-non-secable'
+									checked={nonSecable}
+									onCheckedChange={setNonSecable}
+								/>
 							</label>
 						</div>
 

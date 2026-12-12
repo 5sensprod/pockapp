@@ -39,7 +39,8 @@ import { useAuth } from '@/modules/auth/AuthProvider'
 import { Button } from '@/components/ui/button'
 import { VendreCarteCadeauDialog } from '@/modules/cash/components/terminal/gift-card/VendreCarteCadeauDialog'
 import { Gift, Loader2, Plus, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { manifest } from '../../manifest'
 import { BadgeStatut, formatEuros } from './commun'
 import { FicheCarteDialog } from './FicheCarteDialog'
@@ -64,6 +65,16 @@ export function GiftCardsPage() {
 	const rechercheDiffere = useDebounce(recherche, 300)
 	const [ouverte, setOuverte] = useState<CarteCadeauRecord | null>(null)
 	const [vente, setVente] = useState(false)
+	// `?vendre=1` — le menu « Créer » de la barre du haut ouvre la vente
+	// (12 décembre 2026). Le paramètre est retiré dès l'ouverture : revenir
+	// sur la page ne relance pas une vente.
+	const navigate = useNavigate()
+	const { vendre } = useSearch({ strict: false }) as { vendre?: unknown }
+	useEffect(() => {
+		if (vendre === undefined) return
+		setVente(true)
+		navigate({ to: '/connect/gift-cards', search: {}, replace: true })
+	}, [vendre, navigate])
 
 	const { data, isLoading } = useCartesCadeaux({
 		companyId: activeCompanyId ?? undefined,

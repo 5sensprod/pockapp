@@ -776,7 +776,7 @@ export function CashTerminalPage() {
 				isProcessing={isProcessing}
 				onCancel={() => setPaymentStep('cart')}
 				onConfirm={handleConfirmPayment}
-				onPreviewReceipt={async () => {
+				onPreviewReceipt={async (moyens) => {
 					try {
 						if (!activeCompanyId) throw new Error('Entreprise manquante')
 						const printerSettings = loadPosPrinterSettings()
@@ -787,6 +787,7 @@ export function CashTerminalPage() {
 							totalTtcValue: totalTtc,
 							taxAmountValue: totalVat,
 							totalSavingsValue: undefined,
+							entries: moyens,
 						})
 						await openReceiptPreviewWindow({
 							width,

@@ -76,7 +76,7 @@ export function CustomersPage() {
 					<div className='relative min-w-0 flex-1'>
 						<Search className='absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground' />
 						<Input
-							placeholder='Rechercher un client...'
+							placeholder='Rechercher un client, un n° de carte cadeau…'
 							value={connect.searchTerm}
 							onChange={(e) => connect.setSearchTerm(e.target.value)}
 							className='pl-10 h-8 text-sm'

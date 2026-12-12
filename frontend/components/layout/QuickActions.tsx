@@ -8,6 +8,7 @@ import { Link } from '@tanstack/react-router'
 import {
 	ClipboardList,
 	FilePen,
+	Gift,
 	Package,
 	Plus,
 	Receipt,
@@ -36,6 +37,7 @@ type Raccourci = {
 	icon: typeof Plus
 	couleur: string
 	module: string
+	search?: Record<string, string>
 }
 
 const CREER: Raccourci[] = [
@@ -57,6 +59,14 @@ const CREER: Raccourci[] = [
 		label: 'Devis',
 		to: '/connect/quotes/new',
 		icon: FilePen,
+		couleur: BLEU,
+		module: 'PocketConnect',
+	},
+	{
+		label: 'Carte cadeau',
+		to: '/connect/gift-cards',
+		search: { vendre: '1' },
+		icon: Gift,
 		couleur: BLEU,
 		module: 'PocketConnect',
 	},
@@ -105,9 +115,9 @@ export function QuickActions() {
 				<DropdownMenuContent align='start' className='w-60'>
 					<DropdownMenuLabel>Créer</DropdownMenuLabel>
 					<DropdownMenuSeparator />
-					{CREER.map(({ label, to, icon: Icon, couleur, module }) => (
-						<DropdownMenuItem key={to} asChild className='cursor-pointer'>
-							<Link to={to}>
+					{CREER.map(({ label, to, search, icon: Icon, couleur, module }) => (
+						<DropdownMenuItem key={label} asChild className='cursor-pointer'>
+							<Link to={to} search={search}>
 								<Icon className={`mr-2 h-4 w-4 ${couleur}`} />
 								<span className='flex-1'>{label}</span>
 								<span className='text-[10px] text-muted-foreground'>

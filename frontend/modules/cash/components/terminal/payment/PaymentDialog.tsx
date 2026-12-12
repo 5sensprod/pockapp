@@ -47,7 +47,8 @@ interface PaymentDialogProps {
 	isProcessing: boolean
 	onCancel: () => void
 	onConfirm: (entries: PaymentEntry[]) => void | Promise<void>
-	onPreviewReceipt?: () => void | Promise<void>
+	/** Reçoit les moyens tels qu'ils partiraient, ligne en cours comprise. */
+	onPreviewReceipt?: (entries: PaymentEntry[]) => void | Promise<void>
 }
 
 // Mapping des icônes
@@ -242,6 +243,11 @@ export function PaymentDialog({
 			: [...paymentEntries]
 		onPaymentEntriesChange(finalEntries)
 		await onConfirm(finalEntries)
+	}
+
+	const moyensPourApercu = (): PaymentEntry[] => {
+		const enCours = ligneEnCours(pendingAmountNum)
+		return enCours ? [...paymentEntries, enCours] : [...paymentEntries]
 	}
 
 	return (
@@ -546,7 +552,7 @@ export function PaymentDialog({
 							<Button
 								type='button'
 								variant='outline'
-								onClick={onPreviewReceipt}
+								onClick={() => onPreviewReceipt(moyensPourApercu())}
 								disabled={isProcessing}
 							>
 								Aperçu
@@ -686,6 +692,11 @@ export function PaymentDialogContent({
 		onPaymentEntriesChange(finalEntries)
 		await onConfirm(finalEntries)
 	}
+
+	const moyensPourApercu = (): PaymentEntry[] =>
+		pendingMethod && pendingAmountNum > 0
+			? [...paymentEntries, { method: pendingMethod, amount: pendingAmountNum }]
+			: [...paymentEntries]
 
 	return (
 		<>
@@ -885,7 +896,7 @@ export function PaymentDialogContent({
 						<Button
 							type='button'
 							variant='outline'
-							onClick={onPreviewReceipt}
+							onClick={() => onPreviewReceipt(moyensPourApercu())}
 							disabled={isProcessing}
 						>
 							Aperçu

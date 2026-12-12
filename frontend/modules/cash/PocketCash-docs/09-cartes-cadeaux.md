@@ -475,3 +475,19 @@ d'espèces et 25 € de CB, au Z comme au X.
 
 Gardiens : `backend/giftcards/options_test.go`, étape 11 de
 `gift_cards_routes_test.go`.
+
+## 15. Points d'entrée et recherche (12 décembre 2026)
+
+- **Vendre** : bouton de la page Cartes, entrée « Carte cadeau » du menu
+  « Créer » de la barre du haut (`/connect/gift-cards?vendre=1`, paramètre
+  retiré dès l'ouverture) et du menu « + » de la fiche client — la carte y
+  est associée d'office au client (`clientInitial`), qu'on peut retirer.
+- **Clients** : profil « Carte cadeau » (au moins une carte associée, quel
+  que soit son statut : `gift_cards_via_customer.initial_amount ?> 0`) et
+  recherche par numéro de carte, normalisé par `morceauDeCodeCarte`
+  (`customer-filters.ts`) — sans tirets ni préfixe « AXE », 4 caractères au
+  moins.
+- **Ticket** : l'aperçu et l'impression de fin de vente reçoivent les moyens
+  réellement encaissés (`entries` de `buildReceiptPayload`) ; ils
+  affichaient « Autre ». La facture issue d'un ticket recopie son
+  `payment_method_label`.

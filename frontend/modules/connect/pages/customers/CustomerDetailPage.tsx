@@ -27,6 +27,7 @@ import {
 	ClipboardList,
 	CreditCard,
 	FileText,
+	Gift,
 	Guitar,
 	Mail,
 	MapPin,
@@ -40,6 +41,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { ConnectModuleShell } from '../../ConnectModuleShell'
+import { VendreCarteCadeauDialog } from '@/modules/cash/components/terminal/gift-card/VendreCarteCadeauDialog'
 import { CustomerDetailTabs } from '../../features/customers/CustomerDetailTabs'
 import { OrderCreateInline } from '../../features/orders/OrderCreateInline'
 import { formatCurrency, formatPaymentTerms } from '../../utils/formatters'
@@ -172,6 +174,8 @@ export function CustomerDetailPage() {
 	}
 
 	const [view, setView] = useState<'tabs' | 'new-order'>('tabs')
+	// Vendre une carte cadeau déjà associée à ce client (12 décembre 2026).
+	const [venteCarte, setVenteCarte] = useState(false)
 	const [activeTab, setActiveTab] = useState(search.tab ?? 'invoices')
 
 	const customerType = (customer as any)?.customer_type || 'individual'
@@ -405,6 +409,10 @@ export function CustomerDetailPage() {
 										<Guitar className='h-4 w-4 mr-2' />
 										Dépôt d'occasion
 									</DropdownMenuItem>
+									<DropdownMenuItem onClick={() => setVenteCarte(true)}>
+										<Gift className='h-4 w-4 mr-2' />
+										Carte cadeau
+									</DropdownMenuItem>
 								</DropdownMenuContent>
 							</DropdownMenu>
 						</>
@@ -533,6 +541,15 @@ export function CustomerDetailPage() {
 					onNewOrder={() => setView('new-order')}
 				/>
 			)}
+			<VendreCarteCadeauDialog
+				open={venteCarte}
+				onOpenChange={setVenteCarte}
+				clientInitial={{
+					id: customerId,
+					name: customer.name,
+					email: customer.email,
+				}}
+			/>
 		</ConnectModuleShell>
 	)
 }
