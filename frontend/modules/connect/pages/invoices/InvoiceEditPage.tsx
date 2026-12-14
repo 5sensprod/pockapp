@@ -983,7 +983,7 @@ export function InvoiceEditPage() {
 						</div>
 
 						<div className='space-y-2 pt-2 border-t'>
-							<div className='text-sm font-medium'>Promotion globale</div>
+							<div className='text-sm font-medium'>Remise globale</div>
 							{plafond !== null ? (
 								<p className='text-xs text-muted-foreground'>
 									Remise globale non autorisée pour votre compte
@@ -1125,9 +1125,9 @@ export function InvoiceEditPage() {
 										<TableHead className='min-w-[220px]'>Produit</TableHead>
 										<TableHead className='text-center w-24'>Qté</TableHead>
 										<TableHead className='text-right w-24'>P.U. TTC</TableHead>
-										<TableHead className='w-32'>Promo</TableHead>
+										<TableHead className='w-32'>Remise</TableHead>
 										<TableHead className='text-right'>TVA</TableHead>
-										<TableHead className='text-right'>Total TTC</TableHead>
+										<TableHead className='text-right whitespace-nowrap'>Total TTC</TableHead>
 										<TableHead className='w-10' />
 									</TableRow>
 								</TableHeader>
@@ -1251,7 +1251,7 @@ export function InvoiceEditPage() {
 													{item.tva_rate}%
 												</TableCell>
 
-												<TableCell className='text-right font-medium'>
+												<TableCell className='text-right font-medium whitespace-nowrap'>
 													{item.total_ttc.toFixed(2)} €
 												</TableCell>
 
