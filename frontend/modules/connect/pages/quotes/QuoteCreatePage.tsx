@@ -814,13 +814,13 @@ export function QuoteCreatePage() {
 								<p>Aucun produit ajouté</p>
 							</div>
 						) : (
-							<Table>
+							<Table className='[&_td]:px-2 [&_td]:py-1.5 [&_th]:h-9 [&_th]:px-2'>
 								<TableHeader>
 									<TableRow>
-										<TableHead>Produit</TableHead>
-										<TableHead className='text-center w-32'>Qté</TableHead>
-										<TableHead className='text-right w-40'>P.U. TTC</TableHead>
-										<TableHead className='w-52'>Promo</TableHead>
+										<TableHead className='min-w-[220px]'>Produit</TableHead>
+										<TableHead className='text-center w-24'>Qté</TableHead>
+										<TableHead className='text-right w-24'>P.U. TTC</TableHead>
+										<TableHead className='w-32'>Promo</TableHead>
 										<TableHead className='text-right'>TVA</TableHead>
 										<TableHead className='text-right'>Total TTC</TableHead>
 										<TableHead className='w-10' />
@@ -835,8 +835,8 @@ export function QuoteCreatePage() {
 										return (
 											<TableRow key={item.id}>
 												<TableCell className='font-medium'>
-													<div className='flex items-center gap-2'>
-														<div className='min-w-0 flex-1 break-words overflow-hidden'>
+													<div className='flex flex-col items-start gap-1'>
+														<div className='min-w-0 w-full break-words overflow-hidden'>
 															{getDisplayText(item)}
 															{item.brandName && (
 																<span className='text-muted-foreground text-xs ml-1'>
@@ -851,7 +851,7 @@ export function QuoteCreatePage() {
 																	setLineDisplayMode(item.id, v as DisplayMode)
 																}
 															>
-																<SelectTrigger className='h-7 w-[110px] text-xs flex-shrink-0'>
+																<SelectTrigger className='h-6 w-[100px] text-xs'>
 																	<SelectValue />
 																</SelectTrigger>
 																<SelectContent>
@@ -882,7 +882,7 @@ export function QuoteCreatePage() {
 														>
 															<Minus className='h-3 w-3' />
 														</Button>
-														<span className='w-8 text-center'>
+														<span className='w-6 text-center'>
 															{item.quantity}
 														</span>
 														<Button
@@ -900,7 +900,7 @@ export function QuoteCreatePage() {
 													<Input
 														type='text'
 														inputMode='decimal'
-														className='h-8 w-28 ml-auto text-right'
+														className='h-7 w-20 ml-auto text-right'
 														value={
 															item.unitPriceRaw ??
 															item.unit_price_ttc.toString()
@@ -911,9 +911,9 @@ export function QuoteCreatePage() {
 													/>
 												</TableCell>
 												<TableCell>
-													<div className='flex items-center gap-2'>
+													<div className='flex items-center gap-1'>
 														<select
-															className='h-8 rounded-md border bg-background text-foreground px-1 text-xs'
+															className='h-7 rounded-md border bg-background text-foreground px-1 text-xs'
 															value={item.lineDiscountMode ?? 'percent'}
 															onChange={(e) =>
 																setLineDiscountMode(
@@ -929,7 +929,7 @@ export function QuoteCreatePage() {
 														<Input
 															type='text'
 															inputMode='decimal'
-															className='h-8 w-20'
+															className='h-7 w-16'
 															placeholder='0'
 															title={infoMaximum(item)}
 															value={item.lineDiscountRaw ?? ''}
