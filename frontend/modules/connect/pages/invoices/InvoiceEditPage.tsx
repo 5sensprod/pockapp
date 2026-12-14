@@ -25,7 +25,6 @@ import {
 	Table,
 	TableBody,
 	TableCell,
-	TableFooter,
 	TableHead,
 	TableHeader,
 	TableRow,
@@ -1142,7 +1141,7 @@ export function InvoiceEditPage() {
 											<TableRow key={item.id}>
 												<TableCell className='font-medium'>
 													<div className='flex flex-col items-start gap-1'>
-														<div className='min-w-0 w-full truncate'>
+														<div className='min-w-0 w-full line-clamp-2 break-words' title={getDisplayText(item)}>
 															{getDisplayText(item)}
 														</div>
 														{showSelector && (
@@ -1270,26 +1269,6 @@ export function InvoiceEditPage() {
 										)
 									})}
 								</TableBody>
-								<TableFooter>
-									<TableRow>
-										<TableCell colSpan={5} className='text-right'>
-											Total HT (estimé)
-										</TableCell>
-										<TableCell className='text-right'>
-											{vatContext.finalTotals.ht.toFixed(2)} €
-										</TableCell>
-										<TableCell />
-									</TableRow>
-									<TableRow className='font-bold'>
-										<TableCell colSpan={5} className='text-right'>
-											Total TTC Final
-										</TableCell>
-										<TableCell className='text-right text-lg'>
-											{vatContext.finalTotals.ttc.toFixed(2)} €
-										</TableCell>
-										<TableCell />
-									</TableRow>
-								</TableFooter>
 							</Table>
 						)}
 					</CardContent>

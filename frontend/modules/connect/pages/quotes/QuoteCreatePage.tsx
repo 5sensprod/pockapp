@@ -25,7 +25,6 @@ import {
 	Table,
 	TableBody,
 	TableCell,
-	TableFooter,
 	TableHead,
 	TableHeader,
 	TableRow,
@@ -836,7 +835,7 @@ export function QuoteCreatePage() {
 											<TableRow key={item.id}>
 												<TableCell className='font-medium'>
 													<div className='flex flex-col items-start gap-1'>
-														<div className='min-w-0 w-full break-words overflow-hidden'>
+														<div className='min-w-0 w-full line-clamp-2 break-words' title={getDisplayText(item)}>
 															{getDisplayText(item)}
 															{item.brandName && (
 																<span className='text-muted-foreground text-xs ml-1'>
@@ -963,49 +962,6 @@ export function QuoteCreatePage() {
 										)
 									})}
 								</TableBody>
-								<TableFooter>
-									{/* Ventilation TVA détaillée */}
-									{totals.vatBreakdown.map((vb) => (
-										<TableRow key={vb.rate}>
-											<TableCell colSpan={5} className='text-right text-xs'>
-												Base HT TVA {vb.rate}%
-											</TableCell>
-											<TableCell className='text-right text-xs'>
-												{vb.base_ht.toFixed(2)} €
-											</TableCell>
-											<TableCell />
-										</TableRow>
-									))}
-									<TableRow>
-										<TableCell colSpan={5} className='text-right'>
-											Total HT
-										</TableCell>
-										<TableCell className='text-right'>
-											{totals.ht.toFixed(2)} €
-										</TableCell>
-										<TableCell />
-									</TableRow>
-									{totals.vatBreakdown.map((vb) => (
-										<TableRow key={`vat-${vb.rate}`}>
-											<TableCell colSpan={5} className='text-right text-xs'>
-												TVA {vb.rate}%
-											</TableCell>
-											<TableCell className='text-right text-xs'>
-												{vb.vat.toFixed(2)} €
-											</TableCell>
-											<TableCell />
-										</TableRow>
-									))}
-									<TableRow className='font-bold'>
-										<TableCell colSpan={5} className='text-right'>
-											Total TTC Final
-										</TableCell>
-										<TableCell className='text-right text-lg'>
-											{totals.ttc.toFixed(2)} €
-										</TableCell>
-										<TableCell />
-									</TableRow>
-								</TableFooter>
 							</Table>
 						)}
 					</CardContent>
