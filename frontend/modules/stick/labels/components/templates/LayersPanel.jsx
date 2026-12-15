@@ -37,6 +37,7 @@ import {
   Shapes as ShapesIcon,
   QrCode as QrCodeIcon,
   Barcode,
+  Bookmark,
 } from 'lucide-react';
 import useLabelStore from '../../store/useLabelStore';
 import { etatsCalque, iconeCalque, nomCalque } from '../../utils/calques';
@@ -70,6 +71,16 @@ const LayersPanel = () => {
   const deleteElement = useLabelStore((s) => s.deleteElement);
   const duplicateElement = useLabelStore((s) => s.duplicateElement);
   const moveElement = useLabelStore((s) => s.moveElement);
+  const produitsParId = useLabelStore((s) => s.produitsParId);
+  const goToProductIndex = useLabelStore((s) => s.goToProductIndex);
+
+  // Une image sur la page d'UN produit (`surLaPage.js`) : la choisir mène à cette page
+  const choisir = (el) => {
+    const etat = useLabelStore.getState();
+    const rang = el.seulementPour ? etat.selectedProductIds.indexOf(el.seulementPour) : -1;
+    if (rang >= 0 && rang !== etat.currentProductIndex) goToProductIndex(rang);
+    selectElement(el.id);
+  };
 
   const [draggedIndex, setDraggedIndex] = useState(null);
   // Le glisser en cours : un numéro par geste, pas par cran
@@ -105,7 +116,7 @@ const LayersPanel = () => {
   };
 
   const rangee = ({ el, index }, { deplacable }) => {
-    const { verrouille, masque, lie } = etatsCalque(el);
+    const { verrouille, masque, lie, surUnePage } = etatsCalque(el);
     const glisse = deplacable && !verrouille;
     return (
       <LigneListe
@@ -114,7 +125,7 @@ const LayersPanel = () => {
         titre={nomCalque(el)}
         actif={selection.has(el.id)}
         attenue={masque}
-        onClic={() => !verrouille && selectElement(el.id)}
+        onClic={() => !verrouille && choisir(el)}
         className={draggedIndex === index ? 'opacity-60 ring-1 ring-blue-400' : ''}
         draggable={glisse}
         onDragStart={glisse ? (e) => onDragStart(e, index) : undefined}
@@ -145,6 +156,14 @@ const LayersPanel = () => {
         etats={
           <>
             {lie && <Link2 className="h-3 w-3 mx-1 flex-none text-orange-500" aria-label="Lié à la fiche produit" />}
+            {surUnePage && (
+              <Bookmark
+                className="h-3 w-3 mx-1 flex-none text-blue-500"
+                aria-label={`Seulement sur la page de ${produitsParId[surUnePage]?.name || 'un produit absent du tirage'}`}
+              >
+                <title>{`Seulement sur la page de ${produitsParId[surUnePage]?.name || 'un produit absent du tirage'}`}</title>
+              </Bookmark>
+            )}
             <button
               type="button"
               onClick={sansBulle(() => updateElement(el.id, { visible: masque }))}

@@ -23,6 +23,7 @@ import VoileHorsPage from './canvas/VoileHorsPage';
 if (import.meta.env.DEV) import('../utils/mesureContourLettres');
 import { calculateSnapGuides } from '../utils/snapGuides.utils';
 import { produitDe, resolvePropForElement } from '../utils/dataBinding';
+import { surLaPage } from '../utils/surLaPage';
 import { konvaCrop, resizeStep, settleCrop } from '../utils/crop';
 import { boxesIntersect, rectFromPoints, LASSO_MIN_DRAG } from '../utils/layout';
 import { CropOverlay, CropTransformer, geometrieImage } from './canvas/CropOverlay';
@@ -235,7 +236,7 @@ const KonvaCanvas = forwardRef(
         if (!movingElement) return;
 
         const tempElement = { ...movingElement, x: node.x(), y: node.y() };
-        const otherElements = elements.filter((el) => el.id !== id && el.visible !== false);
+        const otherElements = elements.filter((el) => el.id !== id && el.visible !== false && surLaPage(el, selectedProduct));
 
         const { guides, snapX, snapY } = calculateSnapGuides(
           tempElement,
@@ -255,7 +256,7 @@ const KonvaCanvas = forwardRef(
         if (snapX !== null) node.x(snapX + (node.x() - cadre.x));
         if (snapY !== null) node.y(snapY + (node.y() - cadre.y));
       },
-      [elements, docWidth, docHeight, findNodeById]
+      [elements, docWidth, docHeight, findNodeById, selectedProduct]
     );
 
     const handleDragStart = useCallback(() => setIsDraggingElement(true), []);
@@ -345,7 +346,7 @@ const KonvaCanvas = forwardRef(
             rotation: node.rotation(),
           };
 
-          const otherElements = elements.filter((el) => el.id !== id && el.visible !== false);
+          const otherElements = elements.filter((el) => el.id !== id && el.visible !== false && surLaPage(el, selectedProduct));
           const { guides } = calculateSnapGuides(
             tempElement,
             node,
@@ -409,7 +410,7 @@ const KonvaCanvas = forwardRef(
             rotation: node.rotation(),
           };
 
-          const otherElements = elements.filter((el) => el.id !== id && el.visible !== false);
+          const otherElements = elements.filter((el) => el.id !== id && el.visible !== false && surLaPage(el, selectedProduct));
           const { guides } = calculateSnapGuides(
             tempElement,
             node,
@@ -422,7 +423,7 @@ const KonvaCanvas = forwardRef(
           setSnapGuides(guides);
         }
       },
-      [elements, docWidth, docHeight, findNodeById]
+      [elements, docWidth, docHeight, findNodeById, selectedProduct]
     );
 
     // 🎯 onTransformEnd - persistence finale
@@ -631,7 +632,7 @@ const KonvaCanvas = forwardRef(
           // largeur : texte libre, QR, formes centrées).
           const groupe = docGroupRef.current;
           const touches = elements
-            .filter((el) => el.visible !== false && !el.locked)
+            .filter((el) => el.visible !== false && !el.locked && surLaPage(el, selectedProduct))
             .filter((el) => {
               const n = groupe?.findOne(`#${el.id}`);
               return n && boxesIntersect(n.getClientRect({ skipShadow: true, relativeTo: groupe }), rect);
@@ -675,7 +676,8 @@ const KonvaCanvas = forwardRef(
         <Layer perfectDrawEnabled={false}>
           <Group ref={docGroupRef} x={docPos.x} y={docPos.y} scaleX={zoom} scaleY={zoom}>
             {elements.map((el) => {
-              if (el.visible === false) return null;
+              // Une image posée sur la page d'UN autre produit n'est pas ici (`surLaPage`)
+              if (el.visible === false || !surLaPage(el, selectedProduct)) return null;
 
               const { type, id, x, y, locked, scaleX, scaleY, rotation } = el;
               const commonProps = {

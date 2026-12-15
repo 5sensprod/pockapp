@@ -70,7 +70,10 @@ celui de la page**. La liste des épinglés se déduit de `elements`
 fait en tête d'« Infos produit » (`ChoixProduit.jsx`, `produitCible`) et dans le
 bloc « Lié à ». En planche, un élément épinglé est le même dans toutes les
 cases (`utils/elementsPourProduit.js`, seul remplissage de l'export planche et
-de la bande). Une image a un **ajustement** (`el.fit`,
+de la bande). **Une image peut n'être que sur la page d'UN produit,
+`el.seulementPour`** (15 décembre 2026, même document) : ce n'est pas une
+épingle — elle dit sur QUELLE page, pas de quel produit —, et `surLaPage`
+(`utils/surLaPage.js`) est la seule règle, canvas et export planche. Une image a un **ajustement** (`el.fit`,
 `utils/ajustementImage.js`) : `contain` (Contenir, défaut des NOUVELLES images)
 montre la photo entière quelles que soient ses proportions ; absent = Remplir,
 l'ancien comportement — aucun template ne change d'aspect. Le dessin passe par

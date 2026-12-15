@@ -42,8 +42,8 @@ describe('icône et états d’un calque', () => {
     expect(iconeCalque({ type: 'text' })).toBe('texte');
   });
   it('verrouillé, masqué, lié', () => {
-    expect(etatsCalque({ type: 'text' })).toEqual({ verrouille: false, masque: false, lie: false });
-    expect(etatsCalque({ type: 'text', locked: true, visible: false })).toEqual({ verrouille: true, masque: true, lie: false });
+    expect(etatsCalque({ type: 'text' })).toEqual({ verrouille: false, masque: false, lie: false, surUnePage: null });
+    expect(etatsCalque({ type: 'text', locked: true, visible: false })).toEqual({ verrouille: true, masque: true, lie: false, surUnePage: null });
     expect(etatsCalque({ type: 'text', dataBinding: CHAMPS_PRODUIT[0].cle }).lie).toBe(true);
     expect(etatsCalque({ type: 'fiche' }).lie).toBe(true);
   });

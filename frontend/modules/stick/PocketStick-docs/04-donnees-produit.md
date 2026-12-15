@@ -245,3 +245,40 @@ Gardiens : `utils/elementsPourProduit.test.js` (ancien template inchangé, deux
 produits résolus chacun, export = écran, règle de planche, produit
 introuvable) et `store/produits-epingles.test.js` (aucune page en plus, cache,
 produit disparu, remplacement en un pas).
+
+## Une image sur la page d'UN produit (15 décembre 2026)
+
+Demande du propriétaire : pouvoir poser des images contextuelles (photo
+d'ambiance, pastille) propres à un produit. Une affiche est un modèle partagé
+par tout le tirage — chaque élément est sur chaque page —, d'où un champ :
+**`el.seulementPour`**, l'id du produit dont la page porte l'élément.
+
+- **Absent** — tous les templates d'avant — : l'élément est sur toutes les
+  pages. Rien n'est réécrit.
+- **Présent** : l'élément n'est dessiné que sur la page, ou la case de
+  planche, de ce produit. Ailleurs, et dans une case sans produit, il
+  n'existe pas : ni dessiné, ni aimanté, ni attrapé par le lasso.
+- **Ce n'est pas une épingle.** `el.produitId` dit DE QUEL produit un élément
+  lié parle (`produitDe`) ; `seulementPour` dit SUR QUELLE page il se trouve.
+  Les deux se combinent sans se toucher.
+
+Une seule règle, `surLaPage` (`utils/surLaPage.js`), lue par le canvas
+(`KonvaCanvas.jsx`) et par `elementsPourProduit` (export planche, export
+« page » d'un tirage, bande d'aperçu), qui rend l'élément `visible: false`
+dans les autres cases. L'export de la seule page affichée clone le canvas et
+la suit donc d'office.
+
+- **Le geste** : l'interrupteur « Seulement sur la page de X » du noyau d'une
+  image (`ReglagesImage.jsx`, `SeulementSurCettePage`), X étant le produit
+  affiché ; désactivé sans produit sur la page. Il passe par `maj`, donc par
+  toute la sélection d'images, en un pas d'historique. Pour une image propre à
+  chaque produit : la poser sur la page de A, activer ; aller sur B, en poser
+  une autre, activer.
+- **Les calques** la marquent (signet bleu, nom du produit au survol) et la
+  choisir mène à la page de son produit (`LayersPanel.jsx`).
+- Elle ne part pas avec la **copie de style** (`HORS_STYLE`). Un produit
+  retiré du tirage emporte ses images d'une seule page hors de toute page,
+  sans les effacer : elles restent dans les calques.
+
+Gardien : `utils/surLaPage.test.js`.
+

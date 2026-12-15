@@ -17,6 +17,7 @@ export const HORS_STYLE = new Set([
   'x', 'y', 'width', 'height', 'size', 'rotation', 'scaleX', 'scaleY', 'aspectRatio',
   'text', 'title', 'qrValue', 'barcodeValue', 'format', 'src',
   'dataBinding', 'produitId', 'textOverrides', 'textOverridesSource',
+  'seulementPour', // la page d'un produit (`surLaPage.js`) n'est pas un style
   'cropX', 'cropY', 'cropWidth', 'cropHeight',
   'visible', 'locked', 'shadowExpanded', 'role', // être le fond n'est pas un style
   'flipX', 'flipY', // le miroir est une orientation, pas un style

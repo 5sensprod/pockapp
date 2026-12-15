@@ -13,6 +13,7 @@ import { geometrieImage } from '../canvas/CropOverlay';
 import { estContenu } from '../../utils/ajustementImage';
 import { resetCropAttrs } from '../../utils/crop';
 import { produitDe, resolvePropForElement } from '../../utils/dataBinding';
+import { majSeulementPour } from '../../utils/surLaPage';
 import Segments from '../ui/Segments';
 import Interrupteur from '../ui/Interrupteur';
 import Bouton from '../ui/Bouton';
@@ -362,6 +363,39 @@ const RecadrageEnCours = ({ el, maj }) => {
 const rangee = 'flex items-center justify-between gap-2 min-h-7';
 
 /**
+ * UNE IMAGE SUR UNE SEULE PAGE (`utils/surLaPage.js`) : celle du produit
+ * affiché. Les autres pages et les autres cases de planche ne l'ont pas.
+ * Sans produit sur la page, il n'y a pas de page à choisir.
+ */
+export const SeulementSurCettePage = ({ el, maj }) => {
+  const produitPage = useLabelStore((s) => s.selectedProduct);
+  const nomPage = useLabelStore((s) => s.produitsParId[el.seulementPour]?.name);
+  const actif = !!el.seulementPour;
+  const nom = actif ? nomPage || 'un produit absent du tirage' : produitPage?.name;
+  const aide = actif
+    ? `Seulement sur la page de ${nom}. Couper pour la remettre sur toutes les pages.`
+    : produitPage
+      ? `Ne montrer cette image que sur la page de ${produitPage.name}.`
+      : 'Ajoutez des produits au tirage pour poser une image sur la page de l’un d’eux.';
+  return (
+    <div className={rangee}>
+      <span className="min-w-0 truncate" title={aide}>
+        {actif || produitPage ? `Seulement sur la page de ${nom}` : 'Seulement sur une page'}
+      </span>
+      <Interrupteur
+        actif={actif}
+        desactive={!actif && !produitPage}
+        label={aide}
+        onActif={(v) => {
+          const patch = majSeulementPour(v, produitPage);
+          if (patch) maj(patch);
+        }}
+      />
+    </div>
+  );
+};
+
+/**
  * LES RÉGLAGES COURANTS d'une image : ajustement et recadrage ; miroirs et
  * taille du cadre ; opacité ; détourage ; modification par IA.
  */
@@ -395,6 +429,7 @@ export const Noyau = ({ el, maj }) => {
         defaut={1}
         onValeur={(opacity) => maj({ opacity })}
       />
+      <SeulementSurCettePage el={el} maj={maj} />
       <Detourer el={el} />
       <Retoucher el={el} />
       <MemoireImage el={el} />

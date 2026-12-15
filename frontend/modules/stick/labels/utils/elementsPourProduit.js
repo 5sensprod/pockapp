@@ -15,6 +15,7 @@
 import { appliquerCasse, casseDe } from './typo';
 import { getProductField, produitDe, resolvePropForElement, resolveTemplate } from './dataBinding';
 import { contenuFiche } from './ficheProduit';
+import { surLaPage } from './surLaPage';
 
 /**
  * Remplace les valeurs des éléments liés à un produit (non destructif)
@@ -27,10 +28,13 @@ import { contenuFiche } from './ficheProduit';
  */
 export function elementsPourProduit(elements, produitCase, { fillQrWhenNoBinding = false, produitsParId = {} } = {}) {
   const epingles = (elements || []).some((el) => el?.produitId);
-  if (!produitCase && !epingles) return elements;
+  const surUnePage = (elements || []).some((el) => el?.seulementPour);
+  if (!produitCase && !epingles && !surUnePage) return elements;
 
   return (elements || []).map((el) => {
     if (el?.visible === false) return el;
+    // Une image posée sur la page d'UN autre produit n'est pas dans cette case
+    if (!surLaPage(el, produitCase)) return { ...el, visible: false };
     // Sans épingle et sans produit de case : le modèle tel quel, comme avant
     if (!el?.produitId && !produitCase) return el;
     const product = produitDe(el, produitCase, produitsParId);

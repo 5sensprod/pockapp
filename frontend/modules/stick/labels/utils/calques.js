@@ -49,4 +49,6 @@ export const etatsCalque = (el) => ({
   verrouille: !!el?.locked,
   masque: el?.visible === false,
   lie: libelleLiaison(el) !== null,
+  // Sur la seule page d'un produit (`surLaPage.js`) : l'id de ce produit
+  surUnePage: el?.seulementPour || null,
 });
