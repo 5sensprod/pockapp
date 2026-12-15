@@ -199,8 +199,15 @@ func RegisterSiteImagesRoutes(pb *pocketbase.PocketBase, router *echo.Echo) {
 			})
 		}
 		if len(body) == 0 {
+			// D'où vient une requête vide, et que croyait-elle porter : sans
+			// cela, un corps perdu en route (serveur d'assets de Wails, WebView2)
+			// ne se distingue pas d'un formulaire vide.
+			r := c.Request()
+			log.Printf("⚠️ POST /api/site/images/entity vide — Host=%q Origin=%q Content-Length=%q (%d) UA=%q",
+				r.Host, r.Header.Get("Origin"), r.Header.Get("Content-Length"), r.ContentLength, r.Header.Get("User-Agent"))
 			return c.JSON(http.StatusBadRequest, map[string]interface{}{
-				"error": "Envoi vide",
+				"error": "Envoi vide (reçu par " + r.Host + ", origine « " + r.Header.Get("Origin") +
+					" », taille annoncée " + r.Header.Get("Content-Length") + ")",
 			})
 		}
 		if len(body) > siteImagesMaxBytes {

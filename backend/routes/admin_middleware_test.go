@@ -16,8 +16,10 @@
 package routes
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -224,5 +226,36 @@ func TestAdminMiddleware_RoleReluALaRequete(t *testing.T) {
 	}
 	if code := a.appel(http.MethodGet, "/api/test/admin", jeton); code != http.StatusForbidden {
 		t.Errorf("admin rétrogradé : %d, attendu 403", code)
+	}
+}
+
+// Le miroir d'images relaie le corps TEL QUEL. Si la garde le lit — comme
+// `apis.RequestInfo`, qui passe par `rest.BindBody` —, un multipart y est
+// consommé et la route ne reçoit plus rien : « Envoi vide », du 6 octobre au
+// 15 décembre 2026.
+func TestAdminMiddleware_LaisseLeCorpsIntact(t *testing.T) {
+	a := nouvelleAppAdmin(t)
+	a.routeur.POST("/api/test/corps", func(c echo.Context) error {
+		lu, err := io.ReadAll(c.Request().Body)
+		if err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, strconv.Itoa(len(lu)))
+	}, createAdminMiddleware(a.app))
+
+	corps := "--frontiere\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nproducts\r\n" +
+		"--frontiere\r\nContent-Disposition: form-data; name=\"image_0\"; filename=\"a.png\"\r\n" +
+		"Content-Type: image/png\r\n\r\n" + strings.Repeat("x", 4096) + "\r\n--frontiere--\r\n"
+	req := httptest.NewRequest(http.MethodPost, "/api/test/corps", strings.NewReader(corps))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=frontiere")
+	req.Header.Set("Authorization", "Bearer "+a.vraiJeton(t, a.admin))
+	rec := httptest.NewRecorder()
+	a.routeur.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code %d : %s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.String() != strconv.Itoa(len(corps)) {
+		t.Fatalf("la route a lu %s octets, %d envoyés", rec.Body.String(), len(corps))
 	}
 }

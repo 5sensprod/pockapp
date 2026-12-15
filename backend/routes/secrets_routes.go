@@ -581,7 +581,13 @@ func RegisterSecretsRoutes(pb *pocketbase.PocketBase, router *echo.Echo) {
 // ne vérifie pas la signature, et un jeton fabriqué portant l'id d'un
 // utilisateur serait pris pour lui.
 func utilisateurVerifie(c echo.Context) *models.Record {
-	record := apis.RequestInfo(c).AuthRecord
+	// Lu DIRECTEMENT dans le contexte, là où LoadAuthContext a posé la session
+	// vérifiée — et surtout pas par `apis.RequestInfo(c)`, qui rend la même
+	// valeur mais LIT TOUT LE CORPS au passage (`rest.BindBody`) : un multipart
+	// y est consommé, et une route qui relaie le corps tel quel ne reçoit plus
+	// rien. Le miroir d'images a répondu « Envoi vide » du 6 octobre au
+	// 15 décembre 2026 pour cette raison. Gardien : `admin_middleware_test.go`.
+	record, _ := c.Get(apis.ContextAuthRecordKey).(*models.Record)
 	if record == nil || record.Collection().Name != "users" {
 		return nil
 	}
