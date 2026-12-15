@@ -115,3 +115,6 @@ require (
 	modernc.org/strutil v1.2.0 // indirect
 	modernc.org/token v1.1.0 // indirect
 )
+
+// Copie corrigée : Focus ne ferme plus l'application (voir third_party/README.md).
+replace github.com/wailsapp/go-webview2 => ./third_party/go-webview2
