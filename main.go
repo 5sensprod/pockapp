@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	hashpkg "pocket-react/backend/hash"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
@@ -45,12 +47,39 @@ const (
 	appVersion = "2.1.6"
 )
 
-func initLogging(baseDir string) {
+// dossierJournaux rend le dossier où `debug.log` peut s'écrire. L'installateur
+// pose l'exécutable dans Program Files, où un utilisateur ordinaire n'écrit
+// pas : le journal n'y était jamais créé chez le client (15 décembre 2026). On
+// garde le dossier de l'exécutable quand il est inscriptible — le poste de
+// développement, `buildin` —, sinon `%LOCALAPPDATA%\PocketReact`, à côté de
+// `pb_data`.
+func dossierJournaux(baseDir string) string {
+	essai := filepath.Join(baseDir, "debug.log")
+	if f, err := os.OpenFile(essai, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {
+		f.Close()
+		return baseDir
+	}
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		dossier := filepath.Join(local, "PocketReact")
+		if err := os.MkdirAll(dossier, 0755); err == nil {
+			return dossier
+		}
+	}
+	return baseDir
+}
+
+func initLogging(logDir string) {
 	var err error
-	logPath := filepath.Join(baseDir, "debug.log")
+	logPath := filepath.Join(logDir, "debug.log")
 	logFile, err = os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
 	if err == nil {
 		log.SetOutput(logFile)
+		// Un panic Go s'écrit sur stderr, que l'exécutable fenêtré n'a pas :
+		// l'application se fermait sans laisser de trace (15 décembre 2026,
+		// photo ajoutée dans la fiche produit). La pile part désormais ici.
+		if errCrash := debug.SetCrashOutput(logFile, debug.CrashOptions{}); errCrash != nil {
+			log.Println("SetCrashOutput :", errCrash)
+		}
 	}
 	log.Println("=== App started ===")
 }
@@ -89,7 +118,8 @@ func main() {
 	loadEnvFile(baseDir, launchDir)
 	_ = os.Chdir(baseDir)
 
-	initLogging(baseDir)
+	logDir := dossierJournaux(baseDir)
+	initLogging(logDir)
 
 	appDataDir := os.Getenv("LOCALAPPDATA")
 	if appDataDir == "" {
@@ -149,6 +179,11 @@ func main() {
 			Handler: NewAPIProxy("http://127.0.0.1:8090"),
 		},
 		BackgroundColour: &options.RGBA{R: 255, G: 255, B: 255, A: 1},
+		// Les erreurs de Wails — dont le plantage du moteur WebView2 — partaient
+		// sur stdout, que l'exécutable fenêtré n'a pas. Elles vont désormais à
+		// côté de debug.log (15 décembre 2026).
+		Logger:             logger.NewFileLogger(filepath.Join(logDir, "wails.log")),
+		LogLevelProduction: logger.ERROR,
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		Bind:             []interface{}{app},
