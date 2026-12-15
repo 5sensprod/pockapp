@@ -461,6 +461,9 @@ $PRODUCT_COLUMNS = 'p.legacy_id, p.name, p.slug, p.sku, p.description,
                     b.image_paths AS brand_image_paths,
                     p.image_paths AS product_image_paths';
 
+// Préfiltre commun à la vitrine et au compteur. promo_active tranche ensuite.
+$PROMO_CANDIDATES = "p.sale_state IN ('promo', 'sale') AND p.promo_price_ttc IS NOT NULL";
+
 $action = isset($_GET['action']) ? (string) $_GET['action'] : 'category';
 
 // `limit` vient de l'URL : il est borné, et jamais concaténé — même borné, il
@@ -645,6 +648,71 @@ try {
             'ok'       => true,
             'products' => array_map('present_product', $st->fetchAll()),
         ]);
+    }
+
+    // ── Produits mis en avant ───────────────────────────────────────────────
+    // Les fiches cochées « Mettre en avant » dans PocketApp (`featured`), pour
+    // le menu « Coups de cœur » du site (15 décembre 2026). Même colonnes, même
+    // présentation que `latest` : la pastille et son libellé arrivent par
+    // `present_product`, aucune règle n'est réécrite ici.
+    //
+    // Ordre : les plus récemment mises en ligne d'abord, puis `legacy_id` pour
+    // départager — même raison que `latest`, un lot porte une seule seconde.
+    // Aucune fiche en vitrine : liste vide, et le site n'affiche pas l'entrée.
+    if ($action === 'featured-products') {
+        $st = $pdo->prepare(sprintf(
+            'SELECT %s
+               FROM `%s` p
+          LEFT JOIN `%s` b ON b.legacy_id = p.brand
+              WHERE p.status = %s
+                AND p.featured = 1
+              ORDER BY p.first_seen_at IS NULL ASC,
+                       p.first_seen_at DESC,
+                       p.legacy_id DESC
+              LIMIT :limit',
+            $PRODUCT_COLUMNS,
+            $T_PRODUCTS,
+            $T_BRANDS,
+            $pdo->quote('published')
+        ));
+        $st->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $st->execute();
+
+        respond(200, [
+            'ok'       => true,
+            'products' => array_map('present_product', $st->fetchAll()),
+        ]);
+    }
+
+    // Occasions : l'état de la fiche, indépendamment des unités Stock B.
+    // Promotions : appliquer la limite APRÈS la validation du prix et des dates.
+    if ($action === 'promotions' || $action === 'occasion') {
+        $promos = $action === 'promotions';
+        $st = $pdo->prepare(sprintf(
+            'SELECT %s
+               FROM `%s` p
+          LEFT JOIN `%s` b ON b.legacy_id = p.brand
+              WHERE p.status = %s AND %s
+              ORDER BY p.first_seen_at IS NULL ASC, p.first_seen_at DESC, p.legacy_id DESC%s',
+            $PRODUCT_COLUMNS,
+            $T_PRODUCTS,
+            $T_BRANDS,
+            $pdo->quote('published'),
+            $promos ? $PROMO_CANDIDATES : "p.commercial_state = 'used'",
+            $promos ? '' : ' LIMIT :limit'
+        ));
+        if (!$promos) {
+            $st->bindValue(':limit', $limit, PDO::PARAM_INT);
+        }
+        $st->execute();
+        $products = [];
+        while (count($products) < $limit && ($row = $st->fetch(PDO::FETCH_ASSOC))) {
+            $product = present_product($row);
+            if (!$promos || $product['promo'] !== null) {
+                $products[] = $product;
+            }
+        }
+        respond(200, ['ok' => true, 'products' => $products]);
     }
 
     // ── Recherche ───────────────────────────────────────────────────────────
@@ -1055,6 +1123,46 @@ try {
         $st->execute();
         $products = $st->fetchAll();
 
+        // Le bandeau suit toute la branche, indépendamment de la page de grille.
+        // Les autres consommateurs de category évitent cette lecture supplémentaire.
+        $spotlight = [];
+        if (($_GET['spotlight'] ?? '') === '1') {
+            $st = $pdo->prepare(sprintf(
+                "SELECT %s
+                   FROM `%s` p
+              LEFT JOIN `%s` b ON b.legacy_id = p.brand
+                  WHERE p.status = 'published'
+                    AND p.slug <> ''
+                    AND p.image_paths IS NOT NULL AND p.image_paths NOT IN ('', '[]')
+                    AND EXISTS (
+                        SELECT 1 FROM `%s` pc
+                         WHERE pc.product_legacy_id = p.legacy_id
+                           AND pc.category_legacy_id IN (%s)
+                    )
+                  ORDER BY CASE WHEN p.featured = 1 THEN 0 ELSE 1 END,
+                           p.first_seen_at IS NULL ASC, p.first_seen_at DESC,
+                           p.exported_at DESC, p.legacy_id DESC
+                  LIMIT 8",
+                $PRODUCT_COLUMNS,
+                $T_PRODUCTS,
+                $T_BRANDS,
+                $T_PRODCAT,
+                $branchPlaceholders
+            ));
+            $st->execute(array_values($branch));
+            foreach ($st->fetchAll() as $row) {
+                $item = present_product($row);
+                if (empty($item['image'])) {
+                    continue;
+                }
+                unset($item['description'], $item['links']);
+                $spotlight[] = $item;
+                if (count($spotlight) === 4) {
+                    break;
+                }
+            }
+        }
+
         // ── Les sous-catégories, comptées SUR LEUR BRANCHE ──────────────
         //
         // Le décompte d'un enfant doit obéir à la même règle que celui du
@@ -1134,6 +1242,7 @@ try {
             // De la racine au parent direct. Vide pour une catégorie racine.
             'ancestors' => $ancestorsOf((string) $category['legacy_id']),
             'children' => $children,
+            'spotlight' => $spotlight,
             'products' => array_map('present_product', $products),
             'total'    => $total,
             'page'     => $page,
@@ -1158,6 +1267,21 @@ try {
             $pdo->quote('published')
         ))->fetchColumn();
 
+        // Même réduction effective que sur les fiches, soldes compris.
+        $promotions = 0;
+        $candidates = $pdo->query(sprintf(
+            "SELECT sale_state, price_ttc, promo_price_ttc, promo_start, promo_end FROM `%s` p
+              WHERE p.status = 'published' AND %s",
+            $T_PRODUCTS,
+            $PROMO_CANDIDATES
+        ));
+        while ($row = $candidates->fetch(PDO::FETCH_ASSOC)) {
+            if (promo_active($row['sale_state'], (float) $row['price_ttc'], (float) $row['promo_price_ttc'],
+                $row['promo_start'], $row['promo_end'], JOUR_PARIS) !== null) {
+                ++$promotions;
+            }
+        }
+
         $marques = (int) $pdo->query(sprintf(
             'SELECT COUNT(DISTINCT p.brand) FROM `%s` p
               WHERE p.brand IS NOT NULL AND p.status = %s',
@@ -1178,12 +1302,13 @@ try {
         respond(200, [
             'ok'         => true,
             'products'   => $produits,
+            'promotions' => $promotions,
             'brands'     => $marques,
             'categories' => $categories,
         ]);
     }
 
-    fail(400, 'Action inconnue. Attendues : category, categories, featured-categories, brands, latest, product, search, stats.');
+    fail(400, 'Action inconnue. Attendues : category, categories, featured-categories, featured-products, promotions, occasion, brands, latest, product, search, stats.');
 } catch (PDOException $e) {
     fail(500, 'Lecture du catalogue impossible.');
 }

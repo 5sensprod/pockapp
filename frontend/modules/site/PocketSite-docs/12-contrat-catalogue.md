@@ -481,10 +481,13 @@ est un bundle public, où un secret serait lisible de tous
 | `?action=product&slug=…` | le produit et les catégories auxquelles il appartient |
 | `?action=search&q=…` | les produits publiés dont le nom, la référence ou le slug contient `q` |
 | `?action=brands` | les marques portant au moins un produit publié, logo compris |
-| `?action=latest&limit=…` | les produits publiés les plus récemment **exportés** |
-| `?action=stats` | trois décomptes : produits, marques, catégories |
+| `?action=latest&limit=…` | les produits publiés par première mise en ligne décroissante, avec repli sur la date d'export pour les anciennes fiches |
+| `?action=featured-products&limit=…` | les produits publiés marqués `featured` (« Mettre en avant »), les plus récemment mis en ligne d'abord — menu « Coups de cœur » du site, 15 décembre 2026 |
+| `?action=promotions&limit=…` | produits publiés avec prix réduit actif, soldes compris, les plus récemment mis en ligne d'abord, limite après filtrage |
+| `?action=occasion&limit=…` | produits publiés avec `commercial_state = used`, les plus récemment mis en ligne d'abord. Le Stock B seul ne suffit pas |
+| `?action=stats` | quatre décomptes : produits, marques, catégories, promotions actives |
 
-Les trois dernières datent du 20 août 2026 et servent la page d'accueil : le
+Les actions `brands`, `latest` et `stats` datent du 20 août 2026 et servent la page d'accueil : le
 carrousel de marques, l'aperçu de la section « Notre catalogue », le bandeau
 de chiffres. **Toute action ajoutée s'inscrit dans ce tableau, et dans le
 message de l'action inconnue** — celui-ci a déjà été oublié une fois.
@@ -541,6 +544,11 @@ la lecture** : la colonne est un `TEXT`, et le bundle pose ces adresses dans des
 Annoncer les 287 marques du catalogue quand le site n'en montre qu'une part
 serait le défaut même qui avait fait masquer ce bandeau. Mesuré le 20 août
 2026 : 2563 produits, 218 marques, 199 catégories.
+
+**`stats.promotions`** compte les produits publiés dont `sale_state` vaut
+`promo` ou `sale` et dont `promo_active` renvoie un prix réduit au jour de Paris.
+Le Stock B seul ne suffit pas. À zéro ou en l'absence du
+champ, le bandeau n'annonce aucun chiffre.
 
 **`stats.categories` et `action=categories` portent le même périmètre** : une
 catégorie n'apparaît que si au moins un produit `published` lui est directement
