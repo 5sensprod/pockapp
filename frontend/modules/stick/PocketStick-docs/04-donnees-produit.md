@@ -191,11 +191,24 @@ montre les mêmes produits **aux prix du jour** (décision du propriétaire).
 ### Dans l'écran
 
 - **Onglet « Infos produit »** : en tête, `components/ChoixProduit.jsx` —
-  « Produit de la page », les produits connus (tirage, épinglés), « Autre
-  produit… » (le sélecteur du catalogue, sans ajout au tirage). Le choix est
-  `produitCible` du store ; tout ce qu'on ajoute ensuite le porte
-  (`cibleAjout`, `utils/ajoutsProduit.js`). C'est toujours le SEUL endroit où
-  un élément lié s'ajoute.
+  « Produit de la page », les produits déjà épinglés, « Autre produit… » (le
+  sélecteur du catalogue, sans ajout au tirage). Le choix est `produitCible`
+  du store ; tout ce qu'on ajoute ensuite le porte (`cibleAjout`,
+  `utils/ajoutsProduit.js`). C'est toujours le SEUL endroit où un élément lié
+  s'ajoute.
+- **Un produit du TIRAGE n'est jamais une cible d'épingle** (15 décembre
+  2026). L'en-tête le proposait à côté de « Produit de la page · X » ; le
+  choisir épinglait tous les ajouts suivants, ce choix restait actif d'une
+  page à l'autre, et le logo de marque (ou l'image de catégorie, ou le prix)
+  de ce produit s'imprimait sur TOUTES les autres pages — signalé par le
+  propriétaire. La règle est unique, `cibleEpinglee` (`useLabelStore.js`),
+  lue par `cibleAjout` et par le panneau : un produit du tirage, choisi par
+  « Autre produit… » ou mis au tirage APRÈS avoir été choisi, vaut « le
+  produit de la page ». L'en-tête ne liste plus le tirage (`sansTirage`) ; le
+  bloc « Lié à » d'un élément, geste explicite sur UN élément, le propose
+  toujours. Gardien : `utils/imagesLiees.test.js` (logo et image de catégorie
+  par page et par case de planche, produit du tirage non épinglé, pack
+  inchangé).
 - **« Remplacer ce produit par… »** (même liste, quand un produit épinglé est
   choisi) : tous ses éléments passent à l'autre produit, en un pas d'historique
   (`remplacerProduitEpingle`). C'est ainsi qu'un modèle de pack se réutilise.

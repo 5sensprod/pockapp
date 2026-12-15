@@ -35,7 +35,7 @@ import {
   Link as LinkIcon,
   Package,
 } from 'lucide-react';
-import useLabelStore from '../../store/useLabelStore';
+import useLabelStore, { cibleEpinglee } from '../../store/useLabelStore';
 import LiaisonProduit from '../LiaisonProduit';
 import ChoixProduit from '../ChoixProduit';
 import { champsPourType, elementsLies, libelleLiaison, photosGalerie } from '../../utils/champsProduit';
@@ -107,7 +107,8 @@ const DonneesProduitPanel = ({ onOpenTool }) => {
   const addElementCentre = useLabelStore((s) => s.addElementCentre);
   const produitPage = useLabelStore((s) => s.selectedProduct);
   const produitsParId = useLabelStore((s) => s.produitsParId);
-  const cible = useLabelStore((s) => s.produitCible);
+  // Un produit du tirage n'est jamais une épingle (`cibleEpinglee`)
+  const cible = useLabelStore(cibleEpinglee);
   const choisirProduitCible = useLabelStore((s) => s.choisirProduitCible);
   const remplacerProduitEpingle = useLabelStore((s) => s.remplacerProduitEpingle);
   // Le produit dont l'onglet montre les valeurs et que porteront les ajouts
@@ -137,6 +138,7 @@ const DonneesProduitPanel = ({ onOpenTool }) => {
       {/* Le produit dont on voit les valeurs, et dont parleront les ajouts */}
       <ChoixProduit
         valeur={cible}
+        sansTirage
         onValeur={choisirProduitCible}
         onRemplacer={(nouveau) => remplacerProduitEpingle(cible, nouveau)}
       />

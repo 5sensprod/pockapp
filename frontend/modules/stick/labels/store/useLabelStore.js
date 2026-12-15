@@ -106,6 +106,20 @@ export const idsSuivis = (state) => {
   return ids;
 };
 
+/**
+ * Le produit ÉPINGLÉ que porteront les ajouts de l'onglet « Infos produit »,
+ * ou `null` (le produit de la page). Un produit du TIRAGE n'est jamais une
+ * cible d'épingle : il a déjà sa page, et l'épingler mettait son logo, son
+ * prix ou son nom sur TOUTES les autres pages (15 décembre 2026,
+ * `04-donnees-produit.md`). Un produit choisi avant d'être mis au tirage
+ * retombe donc lui aussi sur « le produit de la page ».
+ */
+export const cibleEpinglee = (state) => {
+  const id = state?.produitCible;
+  if (!id || (state.selectedProductIds ?? []).includes(id)) return null;
+  return id;
+};
+
 /** `parId` (le cache refait pour le tirage) + ce que l'ancien cache savait des
  *  produits épinglés : retirer un produit du tirage ne vide pas un pack. */
 const avecEpingles = (state, parId) => {
@@ -568,9 +582,11 @@ const useLabelStore = create((set, get) => ({
   choisirProduitCible: (product) =>
     set((state) => {
       if (!product) return { produitCible: null };
-      if (typeof product === 'string') return { produitCible: product };
-      const id = product._id;
+      const id = typeof product === 'string' ? product : product._id;
       if (!id) return {};
+      // Un produit du tirage : c'est le produit de la page, pas une épingle
+      if (state.selectedProductIds.includes(id)) return { produitCible: null };
+      if (typeof product === 'string') return { produitCible: id };
       return { produitCible: id, produitsParId: { ...state.produitsParId, [id]: product } };
     }),
 

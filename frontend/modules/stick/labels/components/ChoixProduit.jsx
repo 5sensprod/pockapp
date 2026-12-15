@@ -11,6 +11,9 @@
 //
 // `valeur` : l'id du produit épinglé, ou null. `onRemplacer` (facultatif)
 // ajoute « Remplacer ce produit par… », pour refaire un pack avec un autre.
+// `sansTirage` (en-tête d'« Infos produit ») : les produits du tirage ne sont
+// pas proposés — ils sont déjà « le produit de la page », et les choisir
+// épinglait tous les ajouts suivants sur eux (`cibleEpinglee`, store).
 // Orange : la couleur de PocketStock, d'où viennent ces données.
 import React, { useState } from 'react';
 import { Package } from 'lucide-react';
@@ -21,11 +24,15 @@ const PAGE = '';
 const AUTRE = '__autre__';
 const REMPLACER = '__remplacer__';
 
-const ChoixProduit = ({ valeur = null, onValeur, onRemplacer = null }) => {
+const ChoixProduit = ({ valeur = null, onValeur, onRemplacer = null, sansTirage = false }) => {
   const produitPage = useLabelStore((s) => s.selectedProduct);
   const parId = useLabelStore((s) => s.produitsParId);
   // Une chaîne : la liste ne bouge que si un id bouge (`elements` change à chaque glisser)
-  const connus = useLabelStore((s) => idsSuivis(s).join(','));
+  const connus = useLabelStore((s) =>
+    idsSuivis(s)
+      .filter((id) => !sansTirage || !s.selectedProductIds.includes(id))
+      .join(',')
+  );
   const memoriserProduit = useLabelStore((s) => s.memoriserProduit);
   const [selecteur, setSelecteur] = useState(null); // null | 'choisir' | 'remplacer'
 

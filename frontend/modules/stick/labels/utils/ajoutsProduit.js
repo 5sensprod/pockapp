@@ -6,7 +6,7 @@
 //
 // Lit le store par `getState()` : appelé depuis un clic, jamais pendant un rendu.
 
-import useLabelStore from '../store/useLabelStore';
+import useLabelStore, { cibleEpinglee } from '../store/useLabelStore';
 import { contenuFiche, EXEMPLE_FICHE } from './ficheProduit';
 import { FICHE_PAR_DEFAUT, construireFiche } from './ficheKonva';
 import { cadreSurCanvas } from './imagePlacement';
@@ -20,10 +20,14 @@ import { getProductField } from './dataBinding';
  *   exactement comme avant ;
  * - un id : un produit ÉPINGLÉ — l'élément porte `produitId` et le suivra
  *   quelle que soit la page (`produitDe`, `dataBinding.js`).
+ * Un produit du TIRAGE n'est jamais épinglé (`cibleEpinglee`) : son logo de
+ * marque se serait retrouvé sur toutes les autres pages.
  * `produit` sert à dimensionner et à préremplir, comme `selectedProduct` avant.
  */
 export const cibleAjout = () => {
-  const { produitCible, produitsParId, selectedProduct } = useLabelStore.getState();
+  const etat = useLabelStore.getState();
+  const { produitsParId, selectedProduct } = etat;
+  const produitCible = cibleEpinglee(etat);
   if (!produitCible) return { produit: selectedProduct ?? null, liaison: {} };
   return { produit: produitsParId[produitCible] ?? null, liaison: { produitId: produitCible } };
 };
