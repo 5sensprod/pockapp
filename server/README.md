@@ -566,8 +566,9 @@ React se monte comme avant.
   `/produit/<slug>`. Un rayon sans produit publié reste en 200, `noindex`.
 - **Une seule adresse** : `www` et `http` redirigent en 301 vers
   `https://axemusique.shop`, `server/` excepté (PocketApp y POSTe ; un 301
-  ferait d'un POST un GET). Le passage en HTTPS teste le **port 80**, méthode
-  documentée par OVH : en cas de boucle, retirer ce seul bloc.
+  ferait d'un POST un GET). Le passage en HTTPS teste le **port 80** : mesuré
+  chez l'hébergeur (**IONOS**, pas OVH), HTTP arrive en 80, HTTPS en 443 avec
+  `HTTPS=on`, sans proxy ni `X-Forwarded-*`.
 - Le rayon d'un slug porté par plusieurs lignes est choisi par
   `rayons_choisir` (`lib/rayons.php`), **la même fonction que `catalog.php`**.
 - Le magasin (adresse, horaires, téléphone) est écrit dans `seo_magasin()`,
