@@ -13,6 +13,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import FacebookSection from '@/components/settings/FacebookSection'
+import SiteStatsSection from '@/components/settings/SiteStatsSection'
 import { Button } from '@/components/ui/button'
 import {
 	Card,
@@ -98,6 +99,8 @@ export default function SecretsSettings() {
 			<SitePublishSection />
 			<Separator />
 			<SiteCatalogSection />
+			<Separator />
+			<SiteStatsSection />
 			<Separator />
 			<GeminiSection />
 			<Separator />

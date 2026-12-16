@@ -22,6 +22,7 @@ import { Route as SettingsIndexImport } from './routes/settings/index'
 import { Route as InventoryAppposIndexImport } from './routes/inventory-apppos/index'
 import { Route as ConnectIndexImport } from './routes/connect/index'
 import { Route as CashIndexImport } from './routes/cash/index'
+import { Route as StatsWebImport } from './routes/stats/web'
 import { Route as StatsRapportsImport } from './routes/stats/rapports'
 import { Route as StatsEspecesImport } from './routes/stats/especes'
 import { Route as SiteRestaurationImport } from './routes/site/restauration'
@@ -129,6 +130,12 @@ const ConnectIndexRoute = ConnectIndexImport.update({
 const CashIndexRoute = CashIndexImport.update({
   id: '/cash/',
   path: '/cash/',
+  getParentRoute: () => rootRoute,
+} as any)
+
+const StatsWebRoute = StatsWebImport.update({
+  id: '/stats/web',
+  path: '/stats/web',
   getParentRoute: () => rootRoute,
 } as any)
 
@@ -479,6 +486,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StatsRapportsImport
       parentRoute: typeof rootRoute
     }
+    '/stats/web': {
+      id: '/stats/web'
+      path: '/stats/web'
+      fullPath: '/stats/web'
+      preLoaderRoute: typeof StatsWebImport
+      parentRoute: typeof rootRoute
+    }
     '/cash/': {
       id: '/cash/'
       path: '/cash'
@@ -771,6 +785,7 @@ export interface FileRoutesByFullPath {
   '/site/restauration': typeof SiteRestaurationRoute
   '/stats/especes': typeof StatsEspecesRoute
   '/stats/rapports': typeof StatsRapportsRoute
+  '/stats/web': typeof StatsWebRoute
   '/cash': typeof CashIndexRoute
   '/connect': typeof ConnectIndexRoute
   '/inventory-apppos': typeof InventoryAppposIndexRoute
@@ -826,6 +841,7 @@ export interface FileRoutesByTo {
   '/site/restauration': typeof SiteRestaurationRoute
   '/stats/especes': typeof StatsEspecesRoute
   '/stats/rapports': typeof StatsRapportsRoute
+  '/stats/web': typeof StatsWebRoute
   '/cash': typeof CashIndexRoute
   '/connect': typeof ConnectIndexRoute
   '/inventory-apppos': typeof InventoryAppposIndexRoute
@@ -882,6 +898,7 @@ export interface FileRoutesById {
   '/site/restauration': typeof SiteRestaurationRoute
   '/stats/especes': typeof StatsEspecesRoute
   '/stats/rapports': typeof StatsRapportsRoute
+  '/stats/web': typeof StatsWebRoute
   '/cash/': typeof CashIndexRoute
   '/connect/': typeof ConnectIndexRoute
   '/inventory-apppos/': typeof InventoryAppposIndexRoute
@@ -939,6 +956,7 @@ export interface FileRouteTypes {
     | '/site/restauration'
     | '/stats/especes'
     | '/stats/rapports'
+    | '/stats/web'
     | '/cash'
     | '/connect'
     | '/inventory-apppos'
@@ -993,6 +1011,7 @@ export interface FileRouteTypes {
     | '/site/restauration'
     | '/stats/especes'
     | '/stats/rapports'
+    | '/stats/web'
     | '/cash'
     | '/connect'
     | '/inventory-apppos'
@@ -1047,6 +1066,7 @@ export interface FileRouteTypes {
     | '/site/restauration'
     | '/stats/especes'
     | '/stats/rapports'
+    | '/stats/web'
     | '/cash/'
     | '/connect/'
     | '/inventory-apppos/'
@@ -1103,6 +1123,7 @@ export interface RootRouteChildren {
   SiteRestaurationRoute: typeof SiteRestaurationRoute
   StatsEspecesRoute: typeof StatsEspecesRoute
   StatsRapportsRoute: typeof StatsRapportsRoute
+  StatsWebRoute: typeof StatsWebRoute
   CashIndexRoute: typeof CashIndexRoute
   ConnectIndexRoute: typeof ConnectIndexRoute
   InventoryAppposIndexRoute: typeof InventoryAppposIndexRoute
@@ -1158,6 +1179,7 @@ const rootRouteChildren: RootRouteChildren = {
   SiteRestaurationRoute: SiteRestaurationRoute,
   StatsEspecesRoute: StatsEspecesRoute,
   StatsRapportsRoute: StatsRapportsRoute,
+  StatsWebRoute: StatsWebRoute,
   CashIndexRoute: CashIndexRoute,
   ConnectIndexRoute: ConnectIndexRoute,
   InventoryAppposIndexRoute: InventoryAppposIndexRoute,
@@ -1225,6 +1247,7 @@ export const routeTree = rootRoute
         "/site/restauration",
         "/stats/especes",
         "/stats/rapports",
+        "/stats/web",
         "/cash/",
         "/connect/",
         "/inventory-apppos/",
@@ -1304,6 +1327,9 @@ export const routeTree = rootRoute
     },
     "/stats/rapports": {
       "filePath": "stats/rapports.tsx"
+    },
+    "/stats/web": {
+      "filePath": "stats/web.tsx"
     },
     "/cash/": {
       "filePath": "cash/index.tsx"

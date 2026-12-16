@@ -1,10 +1,11 @@
 // frontend/modules/stats/index.ts
-import { BarChart3, Coins, PieChart } from 'lucide-react'
+import { BarChart3, Coins, Globe, PieChart } from 'lucide-react'
 import type { ModuleManifest } from '../_registry'
 import { JournalDesEspecesPage } from './JournalDesEspecesPage'
 import { JournalDesVentesPage } from './JournalDesVentesPage'
 import ReportsPage from './reports/ReportsPage'
 import { StatsPage } from './StatsPage'
+import { StatsWebPage } from './StatsWebPage'
 
 export const manifest: ModuleManifest = {
 	id: 'stats',
@@ -43,9 +44,22 @@ export const manifest: ModuleManifest = {
 				{ label: 'Journal des espèces', to: '/stats/especes', icon: Coins },
 			],
 		},
+		{
+			id: 'web',
+			label: 'Web',
+			icon: Globe,
+			items: [{ label: 'Visites du site', to: '/stats/web', icon: Globe }],
+		},
 	],
 }
 
-export { StatsPage, JournalDesVentesPage, JournalDesEspecesPage, ReportsPage }
+export {
+	StatsPage,
+	JournalDesVentesPage,
+	JournalDesEspecesPage,
+	ReportsPage,
+	StatsWebPage,
+}
 export * from './useJournalDesVentes'
 export * from './useJournalDesEspeces'
+export * from './useStatsWeb'

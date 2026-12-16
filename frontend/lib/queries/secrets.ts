@@ -885,3 +885,66 @@ export function usePurgeStorage() {
 		},
 	})
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STATISTIQUES DE VISITES DU SITE — CLÉ DE LECTURE (lot W3)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// `stats_api_key` côté serveur : elle ne permet que de LIRE des compteurs,
+// distincte de la clé du catalogue. Comme les autres, aucun hook ne relit la
+// clé : l'état dit seulement « renseignée / absente ».
+
+export function useSiteStatsStatus() {
+	const pb = usePocketBase() as any
+
+	return useQuery<{
+		configured: boolean
+		endpoint_url: string
+		default_url: string
+	}>({
+		queryKey: ['site-stats-status'],
+		queryFn: async () => {
+			return await fetchWithAuth(pb, '/api/settings/site-stats/status')
+		},
+	})
+}
+
+export function useSetSiteStats() {
+	const pb = usePocketBase() as any
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (data: { apiKey?: string; endpointUrl?: string }) => {
+			return await fetchWithAuth(pb, '/api/settings/site-stats', {
+				method: 'POST',
+				body: JSON.stringify({
+					api_key: data.apiKey ?? '',
+					endpoint_url: data.endpointUrl ?? '',
+				}),
+			})
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['site-stats-status'] })
+			queryClient.invalidateQueries({ queryKey: ['web-stats'] })
+			queryClient.invalidateQueries({ queryKey: ['settings'] })
+		},
+	})
+}
+
+export function useDeleteSiteStatsKey() {
+	const pb = usePocketBase() as any
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async () => {
+			return await fetchWithAuth(pb, '/api/settings/site-stats', {
+				method: 'DELETE',
+			})
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['site-stats-status'] })
+			queryClient.invalidateQueries({ queryKey: ['web-stats'] })
+			queryClient.invalidateQueries({ queryKey: ['settings'] })
+		},
+	})
+}

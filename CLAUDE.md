@@ -234,7 +234,9 @@ dans `frontend/modules/cash/PocketCash-docs/`), `stock` (produits, lecture
 `site` (pilotage du site — en construction), `stats` (**journal des ventes**,
 depuis le 24 août 2026 — servi par `/api/reports/journal`, qui réutilise le
 classificateur du Z ; il lit les documents jour par jour et NON les `z_reports`,
-parce que 69 % de l'argent hors caisse tombe des journées sans clôture), plus
+parce que 69 % de l'argent hors caisse tombe des journées sans clôture ; et
+depuis le 16 décembre 2026 les **visites du site**, sous-menu « Web »,
+`/stats/web` — point 15 des entrées réseau), plus
 `auth`, `home`, `settings`, `stick`, `connect`, `updater`, `common`.
 
 ## Points d'entrée réseau
@@ -317,6 +319,28 @@ Toute nouvelle sortie réseau s'ajoute à cette liste, dans ce fichier.
     SEULEMENT** (décision du propriétaire), masqué ensuite. Aucun article.
     Sans SMTP réglé, rien ne part (`ErrSMTPAbsent`, pas de repli sur
     `sendmail`). Gardien : `backend/giftcards/emails_test.go`.
+
+15. **Statistiques de visites du site** (PocketStats → Web, `/stats/web`,
+    16 décembre 2026, lot W3) — `backend/routes/site_web_stats_routes.go`,
+    route locale `GET /api/site/web-stats?from=…&to=…` (session vérifiée) —
+    `https://axemusique.shop/server/api/web-stats.php`, **GET**, en-tête
+    `X-API-Key` et `User-Agent` explicite (couche anti-bot). **Ce qui sort :
+    une période** (deux jours AAAA-MM-JJ, vérifiés en Go) **et la clé de
+    LECTURE** `stats_api_key` — secret chiffré (`secrets.KeySiteStatsAPI`),
+    DISTINCT de la clé du catalogue : il ne lit que des compteurs. URL en
+    réglage `site_stats_url` (vide : l'adresse ci-dessus). **Ce qui entre :
+    des agrégats sans donnée personnelle** — pages vues et entrées par jour,
+    pages les plus vues avec le nom du produit ou du rayon, provenances (un
+    domaine au plus), part des appareils — relus dans une **forme fermée**
+    (un champ hors contrat n'atteint pas le renderer, un `path` qui n'est pas
+    un chemin du site est remis à null). Le site ne pose ni cookie ni
+    identifiant : **pas de visiteurs uniques**, l'écran le dit. Refuse de
+    partir hors HTTPS ; codes nommés (`cle_absente` ≠ `cle_refusee` ≠
+    `injoignable` ≠ `delai_depasse` ≠ `periode_invalide` ≠
+    `serveur_en_echec`). Réglages : `/api/settings/site-stats` (admin) ;
+    l'état dit « renseignée / absente », **jamais la clé**. Aucun calcul côté
+    React. Contrat : `server/api/web-stats.php`. Gardien :
+    `site_web_stats_routes_test.go`.
 
 4. **Publication du menu** — `backend/routes/site_publish_routes.go` —
    `https://axemusique.shop/server/api/publish-menu.php`, POST, en-tête

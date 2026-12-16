@@ -84,6 +84,15 @@ const (
 	// La variable d'environnement reste acceptée en repli, pour le poste de
 	// développement, mais le réglage prime.
 	KeyGeminiAPI = "gemini_api_key"
+
+	// KeySiteStatsAPI est la clé X-API-Key de LECTURE des statistiques de
+	// visites du site (server/api/web-stats.php, lot W3, 16 décembre 2026).
+	//
+	// DISTINCTE de KeySiteCatalogAPI : celle-ci ne permet que de lire des
+	// compteurs. Côté serveur, c'est `stats_api_key` dans config.php. La perdre
+	// ne donne pas la main sur le catalogue ; révoquer celle du catalogue ne
+	// coupe pas les statistiques. Aucune route ne la rend au renderer.
+	KeySiteStatsAPI = "stats_api_key"
 )
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -114,6 +123,11 @@ const (
 	// PocketSite-docs/16-conception-images.md). La CLÉ, elle, est partagée avec
 	// l'export du catalogue : même base, même portée d'écriture.
 	SettingSiteImagesURL = "site_images_url"
+
+	// SettingSiteStatsURL est l'URL de lecture des statistiques de visites,
+	// typiquement https://axemusique.shop/server/api/web-stats.php. Vide :
+	// DefaultSiteStatsURL.
+	SettingSiteStatsURL = "site_stats_url"
 
 	// SettingBackupURL est l'URL du point d'entrée de sauvegarde du mini-SaaS,
 	// typiquement https://pocketapp.5sensprod.com/api/backup.php.

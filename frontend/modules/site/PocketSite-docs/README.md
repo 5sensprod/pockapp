@@ -257,6 +257,7 @@ rituel, session par session. Leur état, pour mémoire :
 | **Textes du site éditables** — nom canonique, description | PocketApp | **fait**, révisé le 19 août 2026 |
 | **Images — marques et catégories** | PocketApp, `server/`, site | **fait le 19 août 2026** |
 | **Images — produits**, principale + galerie ordonnée | PocketApp, `server/`, site | **fait le 20 août 2026** |
+| **Compteur de visites** — sans cookie ni IP : `hit.php` (W1), `sendBeacon` du site (W2), lecture dans PocketStats → Web, `/stats/web` (W3, `site_web_stats_routes.go`, point 15 de `CLAUDE.md`) | PocketApp, `server/`, site | **fait le 16 décembre 2026** ; pages vues et entrées, **pas de visiteurs uniques** |
 
 ## Ce qui reste — au 20 août 2026
 
