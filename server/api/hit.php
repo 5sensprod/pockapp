@@ -57,7 +57,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 // ── Configuration (seulement `db`, `table_prefix`, `site_hosts`) ────────────
 $configFile = __DIR__ . '/../config/config.php';
 if (!is_file($configFile)) {
-    hit_fin(503);
+    hit_fin(503, 'config');
 }
 /** @var array<string,mixed> $config */
 $config = require $configFile;
@@ -112,12 +112,12 @@ $jour = promo_jour_paris();
 $db = is_array($config['db']) ? $config['db'] : [];
 foreach (['host', 'name', 'user', 'pass'] as $needed) {
     if (!isset($db[$needed]) || !is_string($db[$needed])) {
-        hit_fin(503);
+        hit_fin(503, 'config');
     }
 }
 $prefix = (string) $config['table_prefix'];
 if (preg_match('/^[A-Za-z0-9_]*$/', $prefix) !== 1) {
-    hit_fin(503);
+    hit_fin(503, 'config');
 }
 
 try {
@@ -174,7 +174,12 @@ try {
     if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    hit_fin(503);
+    // Le SEUL code SQLSTATE (5 caractères : 42S02 table absente, 42000
+    // syntaxe ou droit refusé, HY000 général…), jamais le message, qui porte
+    // hôte, utilisateur ou noms de tables. Sans lui, un 503 ne se diagnostique
+    // pas depuis l'extérieur : constaté le 16 décembre 2026.
+    $etat = $e instanceof PDOException ? (string) $e->getCode() : 'php';
+    hit_fin(503, 'base-' . (preg_match('/^[A-Za-z0-9]{1,5}$/', $etat) === 1 ? $etat : 'inconnu'));
 }
 
 hit_fin(204, 'compte');
