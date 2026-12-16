@@ -36,6 +36,7 @@ require_once __DIR__ . '/../lib/availability.php';
 // le rendu serveur des pages : mêmes règles, une seule copie.
 require_once __DIR__ . '/../lib/rayons.php';
 require_once __DIR__ . '/../lib/medias.php';
+require_once __DIR__ . '/../lib/recherche.php';
 
 // ---------------------------------------------------------------------------
 // Sortie
@@ -937,6 +938,14 @@ try {
         $branch = $branchOf((string) $category['legacy_id']);
 
         $branchPlaceholders = implode(',', array_fill(0, count($branch), '?'));
+
+        // ── Chercher DANS le rayon (16 décembre 2026) ───────────────────
+        // `q` restreint la grille et son total ; ni le bandeau ni les
+        // pastilles des sous-catégories ne changent. Règle unique :
+        // `lib/recherche.php`, tous les mots exigés.
+        $recherche = isset($_GET['q']) ? (string) $_GET['q'] : '';
+        [$rechercheSql, $rechercheParams] = recherche_condition(recherche_mots($recherche));
+        $filtreRecherche = $rechercheSql === '' ? '' : ' AND ' . $rechercheSql;
         // DISTINCT, et non GROUP BY : un produit rattaché à deux catégories de
         // la même branche remonterait deux fois. Toutes les colonnes venant du
         // produit, les doublons sont des lignes identiques et DISTINCT suffit —
@@ -952,19 +961,23 @@ try {
                JOIN `%s` pc ON pc.product_legacy_id = p.legacy_id
           LEFT JOIN `%s` b ON b.legacy_id = p.brand
               WHERE pc.category_legacy_id IN (%s)
-                AND p.status = \'published\'
+                AND p.status = \'published\'%s
               ORDER BY p.name ASC
               LIMIT ? OFFSET ?',
             $PRODUCT_COLUMNS,
             $T_PRODUCTS,
             $T_PRODCAT,
             $T_BRANDS,
-            $branchPlaceholders
+            $branchPlaceholders,
+            $filtreRecherche
         ));
 
         $position = 1;
         foreach ($branch as $branchId) {
             $st->bindValue($position++, $branchId, PDO::PARAM_STR);
+        }
+        foreach ($rechercheParams as $motif) {
+            $st->bindValue($position++, $motif, PDO::PARAM_STR);
         }
         $st->bindValue($position++, $limit, PDO::PARAM_INT);
         $st->bindValue($position, $offset, PDO::PARAM_INT);
@@ -1056,6 +1069,27 @@ try {
         // finiraient par diverger, et c'est précisément l'incohérence qu'on
         // vient de corriger.
         $total = $branchProductCount((string) $category['legacy_id']);
+        $totalRayon = $total;
+
+        // Avec une recherche, le total est celui de la recherche : c'est lui
+        // qui règle la pagination de la grille.
+        if ($filtreRecherche !== '') {
+            $stTotal = $pdo->prepare(sprintf(
+                'SELECT COUNT(DISTINCT p.legacy_id) AS total
+                   FROM `%s` p
+                   JOIN `%s` pc ON pc.product_legacy_id = p.legacy_id
+              LEFT JOIN `%s` b ON b.legacy_id = p.brand
+                  WHERE pc.category_legacy_id IN (%s)
+                    AND p.status = \'published\'%s',
+                $T_PRODUCTS,
+                $T_PRODCAT,
+                $T_BRANDS,
+                $branchPlaceholders,
+                $filtreRecherche
+            ));
+            $stTotal->execute(array_merge(array_values($branch), $rechercheParams));
+            $total = (int) ($stTotal->fetch()['total'] ?? 0);
+        }
 
         $childrenSt = $pdo->prepare(sprintf(
             'SELECT legacy_id, name, slug FROM `%s` WHERE parent = ? ORDER BY name ASC',
@@ -1093,6 +1127,9 @@ try {
             'spotlight' => $spotlight,
             'products' => array_map('present_product', $products),
             'total'    => $total,
+            // Le rayon entier, recherche ou non : l'en-tête du rayon le lit.
+            'total_rayon' => $totalRayon,
+            'query'    => $recherche,
             'page'     => $page,
             'per_page' => $limit,
         ]);
