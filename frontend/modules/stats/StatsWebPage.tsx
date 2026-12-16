@@ -35,6 +35,7 @@ import {
 	Info,
 	Loader2,
 	Monitor,
+	RefreshCw,
 	Smartphone,
 	Tablet,
 } from 'lucide-react'
@@ -126,7 +127,15 @@ export function StatsWebPage() {
 		from = joursAvant(aujourdhui, Number(choix) - 1)
 	}
 
-	const { data, isLoading, isError, error, refetch, isFetching } = useStatsWeb({
+	const {
+		data,
+		isLoading,
+		isError,
+		error,
+		refetch,
+		isFetching,
+		dataUpdatedAt,
+	} = useStatsWeb({
 		from,
 		to,
 	})
@@ -135,12 +144,38 @@ export function StatsWebPage() {
 
 	return (
 		<div className='container mx-auto px-6 py-8 space-y-6'>
-			<div>
-				<h1 className='text-3xl font-bold mb-1'>Visites du site</h1>
-				<p className='text-muted-foreground'>
-					Ce que les visiteurs d'axemusique.shop regardent, et d'où ils
-					arrivent.
-				</p>
+			<div className='flex flex-wrap items-start justify-between gap-4'>
+				<div>
+					<h1 className='text-3xl font-bold mb-1'>Visites du site</h1>
+					<p className='text-muted-foreground'>
+						Ce que les visiteurs d'axemusique.shop regardent, et d'où ils
+						arrivent.
+					</p>
+				</div>
+				{/* La lecture est gardée 5 minutes (`staleTime`) : le bouton relit le
+				    site tout de suite, sans attendre. */}
+				<div className='flex items-center gap-3'>
+					{dataUpdatedAt > 0 && (
+						<span className='text-xs text-muted-foreground'>
+							Lu à{' '}
+							{new Date(dataUpdatedAt).toLocaleTimeString('fr-FR', {
+								hour: '2-digit',
+								minute: '2-digit',
+							})}
+						</span>
+					)}
+					<Button
+						size='sm'
+						variant='outline'
+						onClick={() => refetch()}
+						disabled={isFetching || !from || !to}
+					>
+						<RefreshCw
+							className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`}
+						/>
+						Rafraîchir
+					</Button>
+				</div>
 			</div>
 
 			<div className='flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100'>
