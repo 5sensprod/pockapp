@@ -398,6 +398,21 @@ Toute nouvelle sortie réseau s'ajoute à cette liste, dans ce fichier.
    les octets et APRÈS le `UPDATE`, ne rejette jamais, et ce qu'il a repris est
    rendu (`cleaned`) puis affiché. L'inventaire rend aussi l'espace disque du
    mutualisé (§9 de la conception).
+   Depuis le 16 décembre 2026, le serveur fabrique à la réception deux
+   **vignettes WebP** du rang 0 des produits et catégories (GD, 320 et 640 px,
+   `server/lib/vignettes.php`, colonne `thumb_paths`, `thumbs` dans
+   `catalog.php`) ; `api/vignettes.php` rattrape celles déjà en ligne. Rien de
+   plus ne part de PocketApp, et `image_checksum` ne les couvre pas (§10 de la
+   conception). Le même jour, **toute URL d'image rendue par `catalog.php`
+   porte `?v=`** + 12 caractères de `image_checksum` (`medias_version()`,
+   `server/lib/medias.php`) : le nom distant étant calculé, une photo remplacée
+   se réécrit sous le même nom, et sans version le navigateur gardait
+   l'ancienne. Ne pas mettre `immutable` sur les médias pour autant.
+   **Une fiche qui perd TOUTES ses images part avec une liste vide**
+   (17 décembre 2026) : l'onglet Images la liste tant que l'inventaire du
+   miroir lui en connaît (`imagesARetirer`, `image-checksum.ts`), avec
+   l'empreinte `aucune-image` ; le serveur efface alors photos et vignettes.
+   Avant, elle sortait de l'onglet et le site gardait l'ancienne photo.
 
 8. **Sauvegarde de la base vers le mini-SaaS** — `backend/backup/envoi.go` —
    `https://pocketapp.5sensprod.com/api/backup.php`, en-tête `X-API-Key` et
