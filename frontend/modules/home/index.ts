@@ -132,6 +132,10 @@ export const manifest: ModuleManifest = {
 				{ label: 'Journal des ventes', to: '/stats', icon: BarChart3 },
 				{ label: 'Journal des espèces', to: '/stats/especes', icon: Coins },
 				{ label: 'Rapports de stock', to: '/stats/rapports', icon: PieChart },
+				// Visites d'axemusique.shop (lot W3, 16 décembre 2026). Ce menu est
+				// une COPIE de ceux des manifestes : une page ajoutée à un module
+				// doit l'être ici aussi, sinon elle n'apparaît pas dans la barre.
+				{ label: 'Visites du site', to: '/stats/web', icon: Globe },
 			],
 		},
 	],
