@@ -36,7 +36,11 @@ PHP.
 | `api/publish-menu.php` | l'endpoint de réception du menu | oui |
 | `api/products-sync.php` | l'endpoint d'export du **catalogue** vers MySQL | oui |
 | `api/catalog.php` | la lecture **publique** du catalogue, pour le site | oui |
-| `api/images-sync.php` | le **miroir des images** — marques et catégories | oui |
+| `api/images-sync.php` | le **miroir des images** — marques, catégories et produits ; fabrique les vignettes du rang 0 à la réception depuis le 16 décembre 2026 | oui |
+| `api/vignettes.php` | le **rattrapage des vignettes** des images déjà en ligne, par lots, et l'état (sonde GD/WebP) — clé du catalogue, voir « Les vignettes » | oui |
+| `lib/vignettes.php` | la fabrication et la lecture des vignettes, **incluse** par `images-sync.php`, `vignettes.php` et `catalog.php` — à déposer AVANT eux | oui |
+| `sql/vignettes.sql` | la colonne `thumb_paths` des trois tables du miroir, à exécuter une fois **avant** de déposer les trois scripts | oui |
+| `tests/vignettes-test.php` | tests de `lib/vignettes.php`, `php server/tests/vignettes-test.php` — **ne pas déposer** | oui |
 | `api/categories-cleanup.php` | le **nettoyage des catégories orphelines** (rayons de la refonte abandonnée) | oui |
 | `seo/page.php` | **le `index.html` du site servi par page** (16 décembre 2026) : titre, description, canonique, Open Graph, JSON-LD, vrai 404 — cible du repli SPA du `.htaccess` | oui |
 | `seo/sitemap.php` | `/sitemap.xml`, généré depuis la base : accueil, boutique, rayons en ligne, produits publiés | oui |
@@ -646,3 +650,78 @@ PocketApp ──GET + X-API-Key (stats_api_key)──▶ api/web-stats.php ─�
 `config.php`, puis déposer `lib/web-stats.php`, `api/hit.php` et
 `api/web-stats.php`. Déposés avant les tables, les scripts répondent 503/500
 sans rien casser du site.
+
+## Les vignettes (16 décembre 2026)
+
+Les grilles du site chargeaient les **originaux** : `/shop` téléchargeait 26 Mo
+d'images, dont des JPEG de 3,7 Mo dans des cartes de 300 px (Lighthouse sur la
+production). Le rang 0 d'un produit ou d'une catégorie a désormais deux
+vignettes WebP, rangées à côté de l'original sous un nom calculé :
+
+```
+media/catalog/products/<legacy_id>/0.jpg        l'original, inchangé
+media/catalog/products/<legacy_id>/0-320.webp   plus grand côté 320 px
+media/catalog/products/<legacy_id>/0-640.webp   plus grand côté 640 px
+```
+
+- **Fabriquées par GD sur le mutualisé** (`lib/vignettes.php`), à la réception
+  par `images-sync.php`, et pour les images déjà en ligne par `api/vignettes.php`.
+  PocketApp n'envoie rien de plus et n'a rien à renvoyer.
+- **La colonne `thumb_paths` fait foi**, comme `image_paths`. `catalog.php` la
+  rend en `thumbs : {"320": url, "640": url}` ou `null` ; le site pose un
+  `srcset` et, sans vignette, montre l'original comme avant.
+- **Une vignette manquée n'est jamais une erreur** : GD absent, photo
+  illisible, mémoire trop courte — `thumb_paths` reste NULL, l'envoi de
+  l'original réussit quand même. La réponse d'`images-sync.php` le dit
+  (`thumbs`, `thumbsError`).
+- **Jamais `immutable`** : le nom ne change pas quand la photo change, comme
+  pour l'original. Le ménage d'`images-sync.php` efface les vignettes qu'aucune
+  liste ne désigne plus.
+- **Mesuré sur 50 photos du catalogue** : 30 Mo d'originaux, 8,6 Ko en moyenne
+  pour la 320, 25 Ko pour la 640 (5 sur 50 au-dessus de 50 Ko, 90 Ko au plus),
+  0,4 à 2,6 s par photo sur le poste de développement, 82 Mo de mémoire au pic.
+
+### Ordre de dépôt
+
+1. **SQL** — passer `sql/vignettes.sql` dans phpMyAdmin. Avant cette colonne,
+   `catalog.php` répondrait 500 et le site serait vide : c'est le premier geste.
+2. **PHP** — déposer `lib/vignettes.php`, puis `api/images-sync.php`,
+   `api/vignettes.php` et `api/catalog.php`.
+3. **La sonde** — vérifier que le serveur sait faire du WebP (`gd` et `webp` à
+   `true`). Sans cela, rien ne casse, mais aucune vignette ne sera fabriquée :
+   ne pas déposer le site, il n'aurait rien à afficher de plus.
+4. **Le rattrapage** — catégories puis produits, par lots (commandes plus bas).
+   Le site en production montre déjà les vignettes au fur et à mesure : il
+   n'attend pas le dist.
+5. **dist** — construire et déposer le site (`npm run build` dans
+   `frontend-wp`). Déposé AVANT le rattrapage, il marche aussi : sans
+   `thumbs`, il montre l'original.
+
+### Les commandes (PowerShell)
+
+Charger la clé du catalogue (`catalog_api_key` de `config.php`) sans l'écrire
+dans l'historique :
+
+```powershell
+$apiKey = Read-Host "Cle API du catalogue"
+```
+
+La sonde et l'état — ce que sait le serveur, et ce qui reste à faire :
+
+```powershell
+Invoke-RestMethod -Uri "https://axemusique.shop/server/api/vignettes.php" -Headers @{ "X-API-Key" = $apiKey } -UserAgent "PocketApp/1.0 (vignettes)" | ConvertTo-Json -Depth 5
+```
+
+Le rattrapage, catégories puis produits, dix entités par appel (un appel
+s'arrête de lui-même après 20 s et rend le curseur où reprendre) :
+
+```powershell
+foreach ($kind in "categories", "products") { $after = ""; do { $r = Invoke-RestMethod -Method Post -Uri "https://axemusique.shop/server/api/vignettes.php" -Headers @{ "X-API-Key" = $apiKey } -UserAgent "PocketApp/1.0 (vignettes)" -Body @{ kind = $kind; after = $after; limit = 10 }; $after = $r.next; "{0} : {1} faites, {2} echecs, {3} s, curseur {4}" -f $kind, $r.faites, $r.echecs.Count, $r.secondes, $after } until ($r.done) }
+```
+
+Interrompu (coupure, 500) : relancer la même commande. Seules les entités sans
+vignette sont reprises. Les échecs restent listés dans `echecs` avec leur
+raison (`original_absent`, `illisible`, `trop_grande`, `chemin_inattendu`…) et
+gardent l'original sur le site. `force = 1` dans le corps refait tout, après un
+changement de taille ou de qualité.
+

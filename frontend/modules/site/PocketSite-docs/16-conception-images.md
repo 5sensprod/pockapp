@@ -948,3 +948,78 @@ de plus de 8 Mio** (pire cas 15,92 Mio), et `post_max_size` du mutualisé n'est
 toujours pas mesuré. S'il est serré, ces onze-là échoueront en 413 — sans
 arrêter le lot, sauf s'ils tombent trois de suite.
 
+---
+
+## 10. Les vignettes — 16 décembre 2026
+
+La question 3 du §6 (faut-il redimensionner ?) revient une quatrième fois, cette fois
+avec le chiffre qui manquait : Lighthouse sur la production, `/shop` à **26 Mo
+d'images**, des JPEG originaux de 3,7 Mo dans des cartes de ~300 px, et 9,2 s de
+tâche longue en mobile sur la page rayon « guitares-basses », faite surtout de
+décodage. Le chargement différé (dépôt du site, `03c6361`) réduit le nombre
+d'images chargées, pas le poids de chacune.
+
+**Tranché par le propriétaire le même jour : l'original reste l'original, et des
+vignettes s'y ajoutent, fabriquées par GD sur le mutualisé, en 320 et 640 px.**
+Les deux autres voies présentées :
+
+- **dans PocketApp, avant l'envoi** : pas de dépendance à GD, mais Go n'a pas
+  d'encodeur WebP sans CGO (donc du JPEG), et il aurait fallu **renvoyer les
+  2412 produits, 1,5 Gio**, pour qu'ils aient des vignettes ;
+- **au premier affichage**, par une réécriture Apache vers un PHP : pas de
+  rattrapage, mais le premier visiteur d'une grille aurait payé 24
+  redimensionnements en parallèle sur un mutualisé.
+
+### 10.1 Ce qui a été écrit
+
+- `server/lib/vignettes.php` porte la fabrication (GD, WebP qualité 78, plus grand
+  côté 320 et 640, **jamais agrandi**, transparence gardée, orientation EXIF
+  appliquée **sans l'extension `exif`**, absente de bien des hébergements :
+  GD l'ignore, le navigateur l'applique, et une photo de téléphone serait
+  sortie couchée) et la lecture (`vignettes_urls`). Gardien :
+  `server/tests/vignettes-test.php`.
+- **Le nom est calculé** : `<kind>/<legacy_id>/0-320.webp` et `0-640.webp`, dans
+  le dossier de l'original. Le ménage du §9.6 les voit donc, et efface celles
+  qu'aucune liste ne désigne plus.
+- **Colonne `thumb_paths`** (`server/sql/vignettes.sql`), qui fait foi comme
+  `image_paths`, écrite par le MÊME `UPDATE`, après les octets (§4.3).
+- `images-sync.php` fabrique les vignettes du rang 0 des produits et des
+  catégories à la réception. **La règle 3 de son en-tête change** : il
+  redimensionne, sans rien décider du contenu. L'empreinte `image_checksum` ne
+  couvre pas les vignettes, PocketApp n'en sait rien, et un échec laisse
+  `thumb_paths` à NULL sans faire échouer l'envoi.
+- `api/vignettes.php` rattrape les images déjà en ligne, par lots, curseur sur
+  `legacy_id`, 20 s par appel ; son GET est la sonde GD/WebP. Son `UPDATE`
+  exige que `image_paths` n'ait pas bougé pendant le calcul.
+- `catalog.php` rend `thumbs` (§6 bis du contrat) ; le site l'emploie en
+  `srcset` dans `AxeProductImage.jsx`, et en 640 seule pour les tuiles de
+  rayons de l'accueil (`utils/vignette.js`).
+- Les **logos de marque** n'ont pas de vignette : 5 à 56 Ko mesurés en ligne.
+
+### 10.2 Ce qui a été mesuré
+
+Sur 50 photos tirées de `pb_data/storage` (25 de plus de 300 Ko, 25 au hasard),
+avec le PHP 8.2 du poste :
+
+| | Total | Moyenne | Pire |
+|---|---|---|---|
+| originaux | 30,1 Mo | 616 Ko | 3,3 Mo |
+| vignette 320 | 431 Ko | 8,6 Ko | 26 Ko |
+| vignette 640 | 1,26 Mo | 25 Ko | 90 Ko (5 sur 50 > 50 Ko) |
+
+0,4 à 2,6 s par photo, 82 Mo de mémoire au pic (d'où
+`vignettes_preparer_memoire`, qui relève `memory_limit` à 256 Mo s'il le peut).
+
+### 10.3 Ce que je n'ai PAS vérifié, et le dis
+
+- **GD et WebP sur le mutualisé IONOS** : ils ne se lisent pas de l'extérieur.
+  Le GET de `api/vignettes.php` le dit après dépôt ; sans eux, rien ne casse et
+  rien n'est fabriqué.
+- **La vitesse de GD sur le mutualisé** : mesurée sur le poste seulement. Le
+  budget de 20 s par appel et `limit=10` s'ajustent à la première passe.
+- **`catalog.php` et `images-sync.php` contre une vraie base MySQL** : aucune
+  base locale ; vérifiés par `php -l` et par les tests de `lib/`. Le premier
+  appel après dépôt le dira.
+- **Le rendu du site avec des vignettes** : aucune n'existe encore en ligne. Le
+  build passe, et sans `thumbs` le rendu est celui d'avant.
+

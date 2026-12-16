@@ -528,6 +528,22 @@ deux se cumulent sur une même carte.
 (§4.1 septies) : `null`, ou `{ "label": "Sur commande" }`. Il n'est rendu que
 stock neuf à zéro ou négatif, et le bundle affiche sinon son défaut, « Réappro ».
 
+**Le 16 décembre 2026, `thumbs` s'ajoute — sur les QUATRE actions, et sur les
+catégories de `categories` et `featured-categories`** : `null`, ou
+`{ "320": url, "640": url }` — les vignettes WebP du rang 0, la clé étant le
+PLUS GRAND CÔTÉ en pixels (jamais agrandies : une petite photo garde sa
+taille). URL complètes, comme `image`, que le bundle consomme telles quelles.
+**`image` reste l'original** : la fiche l'affiche en grand, et un bundle qui
+ignore `thumbs` continue de marcher. `null` n'est pas une panne — image pas
+encore rattrapée, GD absent, photo illisible : le site montre l'original.
+**Rien ne change à l'écriture** : PocketApp envoie les mêmes originaux, et
+l'empreinte `image_checksum` ne couvre pas les vignettes ; c'est
+`images-sync.php` qui les fabrique à la réception, et `api/vignettes.php` qui
+rattrape les images déjà en ligne. Colonne : `server/sql/vignettes.sql`, **à
+passer avant de déposer** `images-sync.php`, `vignettes.php` et `catalog.php`,
+qui incluent `server/lib/vignettes.php`. Conception : §10 de
+`16-conception-images.md`.
+
 **Depuis le 15 septembre 2026, `links` s'ajoute — sur la SEULE action
 `product`** (§4.1 quater). Comme `gallery`, et pour la même raison : aucune
 grille n'affiche de liens. Il est **toujours présent sur la fiche**,

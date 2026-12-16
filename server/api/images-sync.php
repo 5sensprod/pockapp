@@ -25,9 +25,15 @@
  *    cassées à un visiteur, ce qui est le seul état vraiment coûteux.
  *
  * 3. **Ce script ne DÉCIDE de rien**, comme products-sync.php : il ne
- *    recalcule pas l'empreinte, ne redimensionne pas, ne juge pas de ce qui
- *    est publiable. Il reçoit `image_checksum` et le réémet tel quel (§2 du
- *    contrat).
+ *    recalcule pas l'empreinte, ne juge pas de ce qui est publiable. Il
+ *    reçoit `image_checksum` et le réémet tel quel (§2 du contrat).
+ *
+ *    Il REDIMENSIONNE depuis le 16 décembre 2026, et c'est la seule
+ *    exception : le rang 0 d'un produit ou d'une catégorie donne deux
+ *    vignettes WebP (`lib/vignettes.php`, §10 de la conception). Ce n'est pas
+ *    une décision sur le contenu — l'original est écrit tel quel, l'empreinte
+ *    ne les couvre pas, et une vignette manquée laisse `thumb_paths` à NULL
+ *    sans faire échouer l'envoi.
  *
  * Un envoi = une entité, ENTIÈRE. Les rangs au-delà de la nouvelle longueur
  * disparaissent de la ligne SQL, ET LEURS OCTETS SONT EFFACÉS. On ne supprime
@@ -56,6 +62,8 @@
  */
 
 declare(strict_types=1);
+
+require_once __DIR__ . '/../lib/vignettes.php';
 
 // ---------------------------------------------------------------------------
 // Sortie
@@ -415,6 +423,21 @@ foreach ($uploads as $rank => $upload) {
     $paths[] = $kind . '/' . $legacyId . '/' . $name;
 }
 
+// ── Les vignettes, AVANT la ligne SQL ───────────────────────────────────────
+// Ce sont des octets comme les autres : écrits avant que la colonne les
+// désigne. Seul le rang 0 en a — c'est la photo des grilles —, et seulement
+// pour les produits et les catégories : les logos de marque pèsent déjà
+// quelques dizaines de Ko. Un échec ne rejette pas : `thumb_paths` reste NULL
+// et le site montre l'original, comme avant.
+
+$vignettes = null;
+$vignettesErreur = null;
+if ($paths !== [] && in_array($kind, VIGNETTES_KINDS, true)) {
+    vignettes_preparer_memoire();
+    $vignettes = vignettes_fabriquer($dir . '/' . basename($paths[0]), $dir, 0, $vignettesErreur);
+}
+$thumbPaths = vignettes_colonne($kind, $legacyId, $vignettes);
+
 // ── La ligne SQL ensuite, en UN SEUL UPDATE ─────────────────────────────────
 // `image_paths` porte la liste ORDONNÉE, en JSON. C'est elle qui fait foi pour
 // le site — pas le `ls` du répertoire, qui peut porter des rangs devenus
@@ -423,19 +446,20 @@ foreach ($uploads as $rank => $upload) {
 
 try {
     $update = $pdo->prepare(sprintf(
-        'UPDATE `%s` SET image_checksum = ?, image_paths = ?, images_exported_at = UTC_TIMESTAMP() WHERE legacy_id = ?',
+        'UPDATE `%s` SET image_checksum = ?, image_paths = ?, thumb_paths = ?, images_exported_at = UTC_TIMESTAMP() WHERE legacy_id = ?',
         $table
     ));
     $update->execute([
         $imageChecksum,
         json_encode($paths, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        $thumbPaths,
         $legacyId,
     ]);
 } catch (PDOException $e) {
     // Les octets sont écrits, la ligne non : l'état visible du site est
     // inchangé (il n'affiche que ce que dit la ligne), et le rejeu répare.
     images_log($config, 'update images impossible : ' . $e->getMessage());
-    reject(500, 'Mise à jour de la ligne impossible. Les colonnes image_* sont-elles en place ?');
+    reject(500, 'Mise à jour de la ligne impossible. Les colonnes image_* et thumb_paths sont-elles en place (sql/vignettes.sql) ?');
 }
 
 // ── Le ménage en DERNIER ────────────────────────────────────────────────────
@@ -477,6 +501,12 @@ $garder = [];
 foreach ($paths as $chemin) {
     $garder[basename($chemin)] = true;
 }
+// Les vignettes qu'on vient d'écrire. Celles d'avant que la nouvelle liste ne
+// désigne plus — une entité qui perd toutes ses images, une catégorie dont la
+// vignette a échoué cette fois — partent avec le reste.
+foreach ((array) $vignettes as $nomVignette) {
+    $garder[$nomVignette] = true;
+}
 
 $efface = 0;
 $octetsLiberes = 0;
@@ -500,11 +530,12 @@ foreach ((array) @glob($dir . '/*') as $trouve) {
 }
 
 images_log($config, sprintf(
-    '%s/%s : %d image(s), %s, ménage %d fichier(s) %d octet(s)',
+    '%s/%s : %d image(s), %s, vignettes %s, ménage %d fichier(s) %d octet(s)',
     $kind,
     $legacyId,
     count($paths),
     $imageChecksum,
+    $vignettes !== null ? 'oui' : ($vignettesErreur ?? 'non'),
     $efface,
     $octetsLiberes
 ));
@@ -515,6 +546,10 @@ respond(200, [
     'legacy_id'      => $legacyId,
     'image_checksum' => $imageChecksum,
     'paths'          => $paths,
+    // Les vignettes du rang 0, ou null. Rendu pour que l'envoi le DISE : une
+    // vignette manquée n'est pas une erreur, mais elle doit se voir.
+    'thumbs'         => $thumbPaths !== null ? json_decode($thumbPaths, true) : null,
+    'thumbsError'    => $vignettesErreur,
     // Ce que le ménage a repris. Rendu parce qu'un effacement doit se VOIR :
     // c'est le seul geste du mécanisme qui détruit, il ne se fait pas en
     // silence.

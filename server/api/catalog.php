@@ -36,6 +36,7 @@ require_once __DIR__ . '/../lib/availability.php';
 // le rendu serveur des pages : mêmes règles, une seule copie.
 require_once __DIR__ . '/../lib/rayons.php';
 require_once __DIR__ . '/../lib/medias.php';
+require_once __DIR__ . '/../lib/vignettes.php';
 require_once __DIR__ . '/../lib/recherche.php';
 // L'ETag, le 304 et l'en-tête de cache (16 décembre 2026).
 require_once __DIR__ . '/../lib/cache-http.php';
@@ -328,6 +329,19 @@ function present_product(array $row, bool $withGallery = false): array
     // mesuré). Ils partent un par un, à la main.
     $product['image'] = $images[0] ?? null;
 
+    // `thumbs` — les vignettes du rang 0 (16 décembre 2026, §4.1 octies du
+    // contrat) : `{"320": url, "640": url}`, le plus grand côté en pixels, ou
+    // null. Sur les QUATRE actions, parce que ce sont les grilles qui en ont
+    // besoin. `image` reste l'ORIGINAL : la fiche l'affiche en grand, et un
+    // site qui ne connaît pas `thumbs` continue de marcher. Null n'est pas une
+    // panne — image pas encore rattrapée, GD absent, photo illisible — : le
+    // site montre alors l'original.
+    $product['thumbs'] = $product['image'] !== null
+        ? vignettes_urls(MEDIA_BASE_URL, ($row['product_thumb_paths'] ?? null) !== null
+            ? (string) $row['product_thumb_paths']
+            : null)
+        : null;
+
     if ($withGallery) {
         // Le rang 0 n'y est PAS : il est déjà dans `image`, et l'y remettre
         // ferait afficher la principale deux fois. Un carrousel qui la veut en
@@ -420,6 +434,24 @@ function media_urls(?string $imagePaths): array
     return medias_urls(MEDIA_BASE_URL, $imagePaths);
 }
 
+/**
+ * Les vignettes du visuel d'une catégorie, comme `thumbs` d'un produit : null
+ * sans image, sans vignette ou sans préfixe.
+ *
+ * @param array<string,mixed> $row  une ligne portant `image_paths` et `thumb_paths`
+ * @return array<string,string>|null
+ */
+function categorie_vignettes(array $row): ?array
+{
+    if (($row['image_paths'] ?? null) === null || media_urls((string) $row['image_paths']) === []) {
+        return null;
+    }
+    return vignettes_urls(
+        MEDIA_BASE_URL,
+        ($row['thumb_paths'] ?? null) !== null ? (string) $row['thumb_paths'] : null
+    );
+}
+
 // Deux colonnes `image_paths`, et il faut les distinguer : celle de la MARQUE
 // (`b.`) et celle du PRODUIT (`p.`) portent le même nom dans leurs tables
 // respectives. Sans alias, la seconde écraserait la première dans la ligne
@@ -442,7 +474,8 @@ $PRODUCT_COLUMNS = 'p.legacy_id, p.name, p.slug, p.sku, p.description,
                     p.featured, p.featured_label, p.availability_label,
                     p.brand, b.name AS brand_name,
                     b.image_paths AS brand_image_paths,
-                    p.image_paths AS product_image_paths';
+                    p.image_paths AS product_image_paths,
+                    p.thumb_paths AS product_thumb_paths';
 
 // Préfiltre commun à la vitrine et au compteur. promo_active tranche ensuite.
 $PROMO_CANDIDATES = "p.sale_state IN ('promo', 'sale') AND p.promo_price_ttc IS NOT NULL";
@@ -468,13 +501,13 @@ try {
     if ($action === 'categories') {
         $rows = $pdo->query(sprintf(
             'SELECT c.legacy_id, c.name, c.slug, c.description, c.parent,
-                    c.is_featured, c.image_paths,
+                    c.is_featured, c.image_paths, c.thumb_paths,
                     COUNT(pc.product_legacy_id) AS product_count
                FROM `%s` c
                JOIN `%s` pc ON pc.category_legacy_id = c.legacy_id
                JOIN `%s` p ON p.legacy_id = pc.product_legacy_id AND p.status = %s
               GROUP BY c.legacy_id, c.name, c.slug, c.description, c.parent,
-                       c.is_featured, c.image_paths
+                       c.is_featured, c.image_paths, c.thumb_paths
               ORDER BY product_count DESC, c.name ASC',
             $T_CATEGORIES,
             $T_PRODCAT,
@@ -495,6 +528,7 @@ try {
                     'image'         => media_urls(
                         $row['image_paths'] !== null ? (string) $row['image_paths'] : null
                     )[0] ?? null,
+                    'thumbs'        => categorie_vignettes($row),
                     'product_count' => (int) $row['product_count'],
                 ];
             }, $rows),
@@ -510,7 +544,7 @@ try {
     // choix éditorial fait dans PocketApp.
     if ($action === 'featured-categories') {
         $rows = $pdo->query(sprintf(
-            'SELECT legacy_id, name, slug, description, parent, image_paths
+            'SELECT legacy_id, name, slug, description, parent, image_paths, thumb_paths
                FROM `%s`
               WHERE is_featured = 1
               ORDER BY name ASC',
@@ -530,6 +564,7 @@ try {
                     'image'       => media_urls(
                         $row['image_paths'] !== null ? (string) $row['image_paths'] : null
                     )[0] ?? null,
+                    'thumbs'      => categorie_vignettes($row),
                 ];
             }, $rows),
         ]);
