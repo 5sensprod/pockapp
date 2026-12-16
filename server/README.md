@@ -38,6 +38,13 @@ PHP.
 | `api/catalog.php` | la lecture **publique** du catalogue, pour le site | oui |
 | `api/images-sync.php` | le **miroir des images** — marques et catégories | oui |
 | `api/categories-cleanup.php` | le **nettoyage des catégories orphelines** (rayons de la refonte abandonnée) | oui |
+| `seo/page.php` | **le `index.html` du site servi par page** (16 décembre 2026) : titre, description, canonique, Open Graph, JSON-LD, vrai 404 — cible du repli SPA du `.htaccess` | oui |
+| `seo/sitemap.php` | `/sitemap.xml`, généré depuis la base : accueil, boutique, rayons en ligne, produits publiés | oui |
+| `seo/robots.txt` | `/robots.txt` — laisse `/server/api/` ouvert : Googlebot en a besoin pour rendre les pages | oui |
+| `lib/seo.php` | les règles des pages (route, `<head>`, données structurées), **incluse** par `seo/page.php` et `seo/sitemap.php` | oui |
+| `lib/rayons.php` | l'arbre des rayons et le départage d'un slug ambigu, **inclus** par `catalog.php` ET `seo/` — à déposer avec eux | oui |
+| `lib/medias.php` | les URL d'une colonne `image_paths`, **incluse** par `catalog.php` ET `seo/` — à déposer avec eux | oui |
+| `tests/seo-test.php`, `tests/rayons-test.php` | tests de `lib/seo.php`, `lib/rayons.php` et `lib/medias.php` — **ne pas déposer** | oui |
 | `sql/schema.sql` | les quatre tables du catalogue, à exécuter une fois | oui |
 | `sql/images.sql` | les colonnes `image_*`, à exécuter une fois après | oui |
 | `sql/first-seen.sql` | la colonne `first_seen_at` d'`ax_products`, à exécuter une fois | oui |
@@ -537,3 +544,33 @@ désormais la chaîne Go → React.
   explicitement.
 - **Pas de dépôt FTP depuis PocketApp.** Le FTP dépose ce script, une fois.
   Ensuite, le canal est le POST.
+
+
+## Le référencement (16 décembre 2026)
+
+Le site est une SPA : jusque-là, toute URL rendait le même `index.html` de
+480 octets — même titre, aucune description, `<div id="root">` vide — et
+`/produit/n-importe-quoi` répondait 200. Facebook, Bing et une partie des
+passages de Google n'exécutent pas le JavaScript.
+
+Le repli SPA du `.htaccess` vise désormais `seo/page.php`, qui lit le
+`frontend/index.html` **déposé** (les noms d'assets restent ceux du build) et
+remplace son `<title>` par un `<head>` complet. Le `<body>` n'est pas touché :
+React se monte comme avant.
+
+- **Les titres sont ceux de `useTitrePage.js`** (dépôt du site) : Google retient
+  le titre rendu par le JavaScript. Changer l'un, c'est changer l'autre.
+- **Le site ne tombe jamais à cause du référencement** : base ou configuration
+  indisponible, `index.html` est rendu intact, en 200.
+- **Produit ou rayon inconnu : vrai 404.** `/produit/<id>` redirige en 301 vers
+  `/produit/<slug>`. Un rayon sans produit publié reste en 200, `noindex`.
+- **Une seule adresse** : `www` et `http` redirigent en 301 vers
+  `https://axemusique.shop`, `server/` excepté (PocketApp y POSTe ; un 301
+  ferait d'un POST un GET). Le passage en HTTPS teste le **port 80**, méthode
+  documentée par OVH : en cas de boucle, retirer ce seul bloc.
+- Le rayon d'un slug porté par plusieurs lignes est choisi par
+  `rayons_choisir` (`lib/rayons.php`), **la même fonction que `catalog.php`**.
+- Le magasin (adresse, horaires, téléphone) est écrit dans `seo_magasin()`,
+  recopié des mentions légales et du pied de page du site.
+- L'image de partage par défaut est le « A néon », `/icon-512.png`, déposée par
+  le build du site avec les favicons.

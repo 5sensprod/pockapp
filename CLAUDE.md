@@ -973,6 +973,18 @@ pnpm typegen          # types TS depuis le schéma PocketBase (serveur démarré
   WordPress par `DirectoryIndex`. C'est **réversible** — l'installation reste
   sur le disque —, au prix de la médiathèque REST du sous-domaine, qui servait
   de source d'images, et de la désindexation par les moteurs.
+- **Les pages du site sont servies par PHP depuis le 16 décembre 2026**
+  (`server/seo/page.php`, [`server/README.md`](server/README.md), « Le
+  référencement ») : le repli SPA du `.htaccess` ne vise plus
+  `frontend/index.html` mais ce script, qui en pose le `<head>` par page —
+  titre, description, canonique, Open Graph, JSON-LD — et rend un vrai 404 pour
+  un produit ou un rayon inconnu. **Ses titres sont ceux de `useTitrePage.js`**
+  (dépôt du site) : changer l'un, c'est changer l'autre. Base indisponible :
+  `index.html` intact, en 200. `/sitemap.xml` et `/robots.txt` sont dans
+  `server/seo/`. L'arbre des rayons (`lib/rayons.php`) et les URL des médias
+  (`lib/medias.php`) sont partagés avec `catalog.php` : **une seule copie** du
+  départage d'un slug ambigu. Gardiens : `tests/seo-test.php`,
+  `tests/rayons-test.php`.
 - **Le `.htaccess` de la racine du site est versionné ici**, en entier :
   `server/site/htaccess-racine.conf`, déposé par FTP renommé `.htaccess`. Il
   porte la réécriture SPA vers `frontend/` **et** les en-têtes de cache. Deux

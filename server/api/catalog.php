@@ -32,6 +32,10 @@ require_once __DIR__ . '/../lib/promo.php';
 require_once __DIR__ . '/../lib/web-links.php';
 require_once __DIR__ . '/../lib/featured.php';
 require_once __DIR__ . '/../lib/availability.php';
+// L'arbre des rayons et les URL des médias (16 décembre 2026), partagés avec
+// le rendu serveur des pages : mêmes règles, une seule copie.
+require_once __DIR__ . '/../lib/rayons.php';
+require_once __DIR__ . '/../lib/medias.php';
 
 // ---------------------------------------------------------------------------
 // Sortie
@@ -130,9 +134,7 @@ $T_PRODCAT = $prefix . 'product_categories';
  * préfixe est ce qui en fait une URL. Il n'est lu QUE ici, et une barre finale
  * est garantie — config.php la porte déjà, mais rien ne l'impose.
  */
-define('MEDIA_BASE_URL', is_string($config['media_base_url'] ?? null) && $config['media_base_url'] !== ''
-    ? rtrim((string) $config['media_base_url'], '/') . '/'
-    : '');
+define('MEDIA_BASE_URL', medias_base($config['media_base_url'] ?? null));
 
 /**
  * Le jour qui juge les périodes de promo : Paris, lu UNE fois par requête.
@@ -397,44 +399,9 @@ function brand_image_url(?string $imagePaths): ?string
  */
 function media_urls(?string $imagePaths): array
 {
-    if ($imagePaths === null || $imagePaths === '' || MEDIA_BASE_URL === '') {
-        return [];
-    }
-
-    $paths = json_decode($imagePaths, true);
-    if (!is_array($paths)) {
-        return [];
-    }
-
-    // Une LISTE, pas un objet : la clé EST le rang, et `{"a": "…"}` n'en a
-    // pas. `array_is_list()` ferait ça en un mot, mais il demande PHP 8.1 et
-    // ce fichier vise 7.4 (en-tête) — le mutualisé décide, pas nous.
-    if (array_keys($paths) !== range(0, count($paths) - 1)) {
-        return [];
-    }
-
-    $urls = [];
-    foreach ($paths as $path) {
-        if (!is_string($path) || $path === '') {
-            // Un trou dans la liste décalerait tous les rangs suivants, et le
-            // rang porte le SENS (0 = principale). On s'arrête au trou plutôt
-            // que de le sauter — comme le fait images-sync.php à la lecture
-            // des `image_<rang>` reçus, « en s'arrêtant au premier trou ».
-            break;
-        }
-
-        // Le chemin vient de NOTRE base, écrit par images-sync.php, qui
-        // n'accepte ni nom venu du client ni extension hors liste fermée.
-        // Ceinture tout de même : rien qui remonte l'arborescence ne sort
-        // d'ici, et on s'arrête plutôt que de renuméroter la suite.
-        if (strpos($path, '..') !== false) {
-            break;
-        }
-
-        $urls[] = MEDIA_BASE_URL . ltrim($path, '/');
-    }
-
-    return $urls;
+    // La lecture est dans `lib/medias.php` depuis le 16 décembre 2026, partagée
+    // avec le rendu serveur des pages ; les raisons ci-dessus y valent toujours.
+    return medias_urls(MEDIA_BASE_URL, $imagePaths);
 }
 
 // Deux colonnes `image_paths`, et il faut les distinguer : celle de la MARQUE
@@ -876,147 +843,28 @@ try {
         // qui remonte la chaîne des parents. Les relire dans une seconde
         // requête pour trois ou quatre ancêtres serait payer un aller-retour
         // par niveau.
-        $tree = $pdo->query(sprintf(
-            'SELECT legacy_id, parent, name, slug FROM `%s`',
-            $T_CATEGORIES
-        ))->fetchAll();
+        // L'arbre, la descente, la remontée et le départage vivent dans
+        // `lib/rayons.php` depuis le 16 décembre 2026 : le rendu serveur des
+        // pages (`seo/page.php`) doit désigner LA MÊME catégorie que cette
+        // route, et une seconde copie de la règle finirait par diverger. Les
+        // closures ci-dessous ne sont plus que des raccourcis.
+        $arbre = rayons_lire_arbre($pdo, $T_CATEGORIES);
+        $childrenOf = $arbre['enfants'];
+        $nodeById = $arbre['noeuds'];
 
-        $childrenOf = [];
-        $nodeById = [];
-        foreach ($tree as $row) {
-            $nodeById[(string) $row['legacy_id']] = $row;
-
-            $parent = $row['parent'];
-            if ($parent === null || $parent === '') {
-                continue;
-            }
-            $childrenOf[(string) $parent][] = (string) $row['legacy_id'];
-        }
-
-        /**
-         * Les ancêtres d'une catégorie, de la RACINE vers le parent direct —
-         * l'ordre dans lequel un fil d'Ariane se lit. La catégorie elle-même
-         * n'y figure pas : c'est à l'affichage de la poser en dernier.
-         *
-         * Garde-fou sur les visités, comme pour la descente : `parent` est une
-         * colonne libre et un cycle ferait tourner la remontée sans fin.
-         *
-         * @return array<int,array<string,string|null>>
-         */
+        /** De la RACINE vers le parent direct — voir `rayons_ancetres`. */
         $ancestorsOf = static function (string $startId) use ($nodeById): array {
-            $chain = [];
-            $seen = [];
-            $current = $nodeById[$startId]['parent'] ?? null;
-
-            while ($current !== null && $current !== '' && isset($nodeById[(string) $current])) {
-                $key = (string) $current;
-                if (isset($seen[$key])) {
-                    break;
-                }
-                $seen[$key] = true;
-
-                $node = $nodeById[$key];
-                array_unshift($chain, [
-                    'id'   => (string) $node['legacy_id'],
-                    'name' => (string) $node['name'],
-                    'slug' => $node['slug'] !== null ? (string) $node['slug'] : null,
-                ]);
-
-                $current = $node['parent'];
-            }
-
-            return $chain;
+            return rayons_ancetres($nodeById, $startId);
         };
 
-        /**
-         * Identifiants d'une branche, racine comprise.
-         *
-         * Le jeu des visités n'est pas décoratif : `parent` est une colonne
-         * libre, rien n'interdit un cycle, et sans lui la descente tournerait
-         * indéfiniment.
-         *
-         * @return string[]
-         */
+        /** Identifiants d'une branche, racine comprise — voir `rayons_branche`. */
         $branchOf = static function (string $rootId) use ($childrenOf): array {
-            $seen = [$rootId => true];
-            $stack = [$rootId];
-
-            while ($stack !== []) {
-                $current = array_pop($stack);
-                foreach ($childrenOf[$current] ?? [] as $child) {
-                    if (!isset($seen[$child])) {
-                        $seen[$child] = true;
-                        $stack[] = $child;
-                    }
-                }
-            }
-
-            return array_keys($seen);
+            return rayons_branche($childrenOf, $rootId);
         };
 
-        /**
-         * Parmi des lignes qui partagent un slug, celle dont la BRANCHE porte
-         * le plus de produits publiés. Voir la note au chemin `slug`.
-         *
-         * Un seul aller-retour : les couples (catégorie, produit) de l'union
-         * des branches candidates. Les produits sont dédoublonnés par branche,
-         * comme le fait `$branchProductCount` plus bas — un produit rattaché à
-         * deux catégories sœurs ne compte qu'une fois dans leur ancêtre.
-         *
-         * @param array<int,array<string,mixed>> $candidates
-         * @return array<string,mixed>
-         */
-        $mieuxFournie = static function (array $candidates) use ($pdo, $branchOf, $T_PRODCAT, $T_PRODUCTS): array {
-            $branches = [];
-            $union = [];
-            foreach ($candidates as $index => $candidate) {
-                $branch = $branchOf((string) $candidate['legacy_id']);
-                $branches[$index] = $branch;
-                foreach ($branch as $categoryId) {
-                    $union[$categoryId] = true;
-                }
-            }
-
-            $unionIds = array_keys($union);
-            if ($unionIds === []) {
-                return $candidates[0];
-            }
-
-            $st = $pdo->prepare(sprintf(
-                'SELECT pc.category_legacy_id, pc.product_legacy_id
-                   FROM `%s` pc
-                   JOIN `%s` p ON p.legacy_id = pc.product_legacy_id
-                  WHERE pc.category_legacy_id IN (%s)
-                    AND p.status = \'published\'',
-                $T_PRODCAT,
-                $T_PRODUCTS,
-                implode(',', array_fill(0, count($unionIds), '?'))
-            ));
-            $st->execute($unionIds);
-
-            $productsByCategory = [];
-            foreach ($st->fetchAll() as $pair) {
-                $productsByCategory[(string) $pair['category_legacy_id']][] =
-                    (string) $pair['product_legacy_id'];
-            }
-
-            $best = $candidates[0];
-            $bestCount = -1;
-            foreach ($candidates as $index => $candidate) {
-                $seen = [];
-                foreach ($branches[$index] as $categoryId) {
-                    foreach ($productsByCategory[$categoryId] ?? [] as $productId) {
-                        $seen[$productId] = true;
-                    }
-                }
-                // Strictement supérieur : à égalité, la première ligne gagne.
-                if (count($seen) > $bestCount) {
-                    $bestCount = count($seen);
-                    $best = $candidate;
-                }
-            }
-
-            return $best;
+        /** Le départage d'un slug ambigu — voir la note au chemin `slug`. */
+        $mieuxFournie = static function (array $candidates) use ($pdo, $childrenOf, $T_PRODCAT, $T_PRODUCTS): array {
+            return rayons_choisir($pdo, $childrenOf, array_values($candidates), $T_PRODCAT, $T_PRODUCTS);
         };
 
         $id = isset($_GET['id']) ? (string) $_GET['id'] : '';

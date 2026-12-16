@@ -1,0 +1,13 @@
+# axemusique.shop — servi à /robots.txt par le .htaccess de la racine
+# (server/site/htaccess-racine.conf). Versionné dans PocketApp, server/seo/.
+#
+# /server/api/ reste OUVERT : Googlebot exécute le JavaScript du site, et le
+# site lit son catalogue dans /server/api/catalog.php. L'interdire laisserait
+# à Google des pages vides.
+
+User-agent: *
+Allow: /
+Disallow: /server/config/
+Disallow: /server/seo/
+
+Sitemap: https://axemusique.shop/sitemap.xml
