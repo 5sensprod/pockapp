@@ -44,6 +44,8 @@ PHP.
 | `lib/seo.php` | les règles des pages (route, `<head>`, données structurées), **incluse** par `seo/page.php` et `seo/sitemap.php` | oui |
 | `lib/rayons.php` | l'arbre des rayons et le départage d'un slug ambigu, **inclus** par `catalog.php` ET `seo/` — à déposer avec eux | oui |
 | `lib/medias.php` | les URL d'une colonne `image_paths`, **incluse** par `catalog.php` ET `seo/` — à déposer avec eux | oui |
+| `lib/cache-http.php` | l'en-tête de cache, l'`ETag` et le 304 de `catalog.php` (16 décembre 2026), **incluse** par lui — à déposer AVANT lui | oui |
+| `tests/cache-http-test.php` | tests de `lib/cache-http.php`, `php server/tests/cache-http-test.php` — **ne pas déposer** | oui |
 | `api/hit.php` | le **compteur de visites** (16 décembre 2026) : POST public du site, n'écrit que des agrégats par jour — voir « Le compteur de visites » | oui |
 | `api/web-stats.php` | la **lecture** de ces agrégats pour PocketApp, clé `stats_api_key` | oui |
 | `lib/web-stats.php` | les règles du compteur (page, source, appareil, robots, période), **incluse** par les deux — à déposer avec eux | oui |
@@ -102,6 +104,27 @@ cache `localStorage` **cinq minutes** côté site (`src/utils/cache.js`), et
 de grandeur pour une vitrine ; abaisser le second ferait exécuter du PHP et du
 MySQL à chaque visiteur sur un mutualisé. Il n'y a **aucun service worker** dans
 le bundle — rien ne survit donc hors du contrôle d'Apache.
+
+**Audit de vitesse du 16 décembre 2026** — trois corrections, mesures dans le
+message du commit de chacune :
+
+- **`immutable` ne vise plus que les noms hachés.** Le motif d'avant figeait
+  aussi `assets/fonts/`, `assets/images/` et `assets/videos-magasin/`, recopiés
+  de `public/` SANS empreinte : remplacer `Hero_havana-min.webp` serait resté
+  invisible un an. Ils retombent sur `ETag` + `Last-Modified`.
+- **Compression** (`mod_deflate`) du JS, du CSS, du JSON — `menu.json` et
+  `catalog.php` compris —, du SVG et de l'ICO. Seul le HTML était compressé.
+- **`catalog.php`** pose un `ETag` et répond 304, revalide en arrière-plan
+  pendant une heure après ses cinq minutes (`stale-while-revalidate`), et ne
+  met plus jamais une erreur 5xx en cache (`lib/cache-http.php`).
+
+Vérifier après dépôt (`curl.exe` sous PowerShell) :
+
+```bash
+curl -sI -H 'Accept-Encoding: gzip' https://axemusique.shop/assets/<le index-*.js du jour>   # Content-Encoding: gzip + immutable
+curl -sI https://axemusique.shop/assets/images/Hero_havana-min.webp                          # PAS d'immutable
+curl -sI -H 'Accept-Encoding: gzip' 'https://axemusique.shop/server/api/catalog.php?action=stats'  # gzip + ETag
+```
 
 ## WordPress est coupé — 16 septembre 2026
 
