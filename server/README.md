@@ -44,6 +44,11 @@ PHP.
 | `lib/seo.php` | les règles des pages (route, `<head>`, données structurées), **incluse** par `seo/page.php` et `seo/sitemap.php` | oui |
 | `lib/rayons.php` | l'arbre des rayons et le départage d'un slug ambigu, **inclus** par `catalog.php` ET `seo/` — à déposer avec eux | oui |
 | `lib/medias.php` | les URL d'une colonne `image_paths`, **incluse** par `catalog.php` ET `seo/` — à déposer avec eux | oui |
+| `api/hit.php` | le **compteur de visites** (16 décembre 2026) : POST public du site, n'écrit que des agrégats par jour — voir « Le compteur de visites » | oui |
+| `api/web-stats.php` | la **lecture** de ces agrégats pour PocketApp, clé `stats_api_key` | oui |
+| `lib/web-stats.php` | les règles du compteur (page, source, appareil, robots, période), **incluse** par les deux — à déposer avec eux | oui |
+| `sql/web-stats.sql` | les trois tables `ax_web_*` du compteur, à exécuter une fois **avant** de déposer les scripts | oui |
+| `tests/web-stats-test.php` | tests de `lib/web-stats.php`, `php server/tests/web-stats-test.php` — **ne pas déposer** | oui |
 | `tests/seo-test.php`, `tests/rayons-test.php` | tests de `lib/seo.php`, `lib/rayons.php` et `lib/medias.php` — **ne pas déposer** | oui |
 | `sql/schema.sql` | les quatre tables du catalogue, à exécuter une fois | oui |
 | `sql/images.sql` | les colonnes `image_*`, à exécuter une fois après | oui |
@@ -575,3 +580,46 @@ React se monte comme avant.
   recopié des mentions légales et du pied de page du site.
 - L'image de partage par défaut est le « A néon », `/icon-512.png`, déposée par
   le build du site avec les favicons.
+
+## Le compteur de visites (16 décembre 2026)
+
+Statistiques de visites **maison**, sans cookie ni IP : ni Matomo, ni GA4
+(décision du propriétaire). Trois lots : W1 le serveur (ici), W2 le *beacon*
+du site, W3 la route Go et la page `/stats/web` de PocketApp.
+
+```
+site ──sendBeacon POST {chemin, referrer}──▶ api/hit.php ──+1──▶ ax_web_pages / _sources / _devices
+PocketApp ──GET + X-API-Key (stats_api_key)──▶ api/web-stats.php ──▶ JSON
+```
+
+- **Rien que des compteurs par jour** (`sql/web-stats.sql`) : ni IP, ni cookie,
+  ni User-Agent, ni referrer complet, ni identifiant — ni en base, ni dans un
+  journal. Le User-Agent ne sert qu'à écarter les robots et à classer
+  l'appareil ; le referrer, qu'à nommer une source (un domaine **seul**).
+  C'est l'exemption CNIL : pas de bannière. **Limite assumée : pages vues et
+  entrées, pas de visiteurs uniques.**
+- **Une entrée** = une vue dont le referrer est vide ou externe. Un referrer
+  du site lui-même est de la navigation (`interne`). D'où la règle du lot W2 :
+  à un changement de route de la SPA, envoyer en `referrer` l'adresse de la page
+  précédente, jamais `document.referrer`, qui ne change pas.
+- **Le jour est celui de Paris** (`promo_jour_paris()`).
+- **Les routes sont celles du site** : `web_stats_page` passe par `seo_route`
+  (`lib/seo.php`) — à déposer avec. Tout autre chemin compte en `autre`, et un
+  slug de rayon ou de produit qui ne désigne aucune ligne aussi : un endpoint
+  public n'écrit pas de texte arbitraire.
+- **Sans clé, sans CORS** : un hit dont l'`Origin` n'est pas le site
+  (`site_hosts`) est refusé en 403. Ce n'est pas une sécurité contre `curl`,
+  c'est ce qui empêche une autre page de compter chez nous.
+- **Réponse de `hit.php`** : `204` et un en-tête `X-Hit` (`compte`, `robot`,
+  `prechargement`) pour vérifier à la main ; `400`, `403`, `405`, `413` pour un
+  hit refusé ; `503` si la base manque. Aucun corps.
+- **`web-stats.php`** : `?from=AAAA-MM-JJ&to=AAAA-MM-JJ&limit=50`, 30 derniers
+  jours par défaut, 366 au plus. Rend `totals`, `days` (tous les jours, zéros
+  compris), `pages` (avec le nom du produit ou du rayon ; slug ambigu départagé
+  par `rayons_choisir`), `sources` et `devices` (avec leur part).
+  ⚠️ Un iPad récent se présente comme un Mac et compte en `ordinateur`.
+
+**Ordre de dépôt** : passer `sql/web-stats.sql`, ajouter `stats_api_key` à
+`config.php`, puis déposer `lib/web-stats.php`, `api/hit.php` et
+`api/web-stats.php`. Déposés avant les tables, les scripts répondent 503/500
+sans rien casser du site.

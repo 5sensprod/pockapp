@@ -169,6 +169,29 @@ return [
      */
     'image_max_bytes' => 8388608,
 
+    // ── Compteur de visites du site ─────────────────────────────────────────
+    // Lot W1, 16 décembre 2026. api/hit.php (public, sans clé) écrit les
+    // agrégats ; api/web-stats.php les rend à PocketApp. Voir le README.
+
+    /**
+     * Clé de LECTURE des statistiques, attendue par api/web-stats.php.
+     *
+     * DISTINCTE de `api_key` et de `catalog_api_key` : elle ne permet que de
+     * lire des compteurs de pages vues. Sans elle (ou sous 16 caractères),
+     * web-stats.php refuse de répondre. À reporter côté PocketApp (lot W3).
+     *
+     *   php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
+     */
+    // 'stats_api_key' => 'REMPLACER-PAR-UNE-TROISIEME-CLE-ALEATOIRE',
+
+    /**
+     * Hôtes du site, `www.` compris d'office. Lu par api/hit.php : un hit
+     * dont l'`Origin` n'en est pas n'est pas compté, et un referrer de l'un
+     * d'eux est de la navigation interne, pas une entrée. Défaut si absent :
+     * `['axemusique.shop']`.
+     */
+    // 'site_hosts' => ['axemusique.shop'],
+
     /**
      * Journal, best-effort. `null` pour ne rien écrire.
      *
