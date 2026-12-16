@@ -214,9 +214,13 @@ function recherche_score(array $mots, array $produit): ?int
  *        `categories` : les catégories DIRECTES du produit.
  * @param array{rayon?: ?array<string,true>, marque?: ?string, stock?: bool, max?: ?float} $filtres
  *        `rayon` : les identifiants de la branche choisie.
+ * @param array<string,string> $groupes  catégorie → clé de regroupement : deux
+ *        rayons homonymes (« Guitares électriques » rangé à deux endroits) n'en
+ *        font qu'un dans la facette, et un produit rangé dans les deux n'y
+ *        compte qu'une fois. Une catégorie absente est sa propre clé.
  * @return array{retenus: list<array>, marques: array<string,array{name: string, count: int}>, rayons: array<string,int>, en_stock: int, prix: ?array{min: float, max: float}}
  */
-function recherche_filtrer(array $resultats, array $filtres): array
+function recherche_filtrer(array $resultats, array $filtres, array $groupes = []): array
 {
     $passe = static function (array $r, string $sauf) use ($filtres): bool {
         if ($sauf !== 'rayon' && !empty($filtres['rayon'])
@@ -250,8 +254,13 @@ function recherche_filtrer(array $resultats, array $filtres): array
             $marques[$r['marque_id']]['count'] = ($marques[$r['marque_id']]['count'] ?? 0) + 1;
         }
         if ($passe($r, 'rayon')) {
-            foreach (array_unique($r['categories']) as $categorie) {
-                $rayons[$categorie] = ($rayons[$categorie] ?? 0) + 1;
+            $cles = [];
+            foreach ($r['categories'] as $categorie) {
+                $cles[$groupes[$categorie] ?? $categorie] = true;
+            }
+            foreach (array_keys($cles) as $cle) {
+                $cle = (string) $cle;
+                $rayons[$cle] = ($rayons[$cle] ?? 0) + 1;
             }
         }
         if ($r['stock'] > 0 && $passe($r, 'stock')) {
@@ -285,6 +294,32 @@ function recherche_trier(array $resultats, string $tri): array
         return [$b['score'], $a['nom']] <=> [$a['score'], $b['nom']];
     });
     return $resultats;
+}
+
+/**
+ * Un rayon d'ACCESSOIRES que la saisie ne demande pas : il recule dans les
+ * rayons proposés, comme un accessoire recule dans les produits.
+ */
+function recherche_rayon_accessoire(array $mots, string $nom): bool
+{
+    $motsPlies = array_map(static fn ($m) => recherche_plier((string) $m), $mots);
+    return array_intersect(recherche_jetons($nom), RECHERCHE_ACCESSOIRES) !== []
+        && array_intersect($motsPlies, RECHERCHE_ACCESSOIRES) === [];
+}
+
+/**
+ * Les rayons proposés : les rayons d'accessoires non demandés après les
+ * autres, puis du mieux fourni au moins fourni.
+ *
+ * @param list<array{name: string, count: int}> $rayons
+ */
+function recherche_trier_rayons(array $mots, array $rayons): array
+{
+    usort($rayons, static function (array $a, array $b) use ($mots): int {
+        return [recherche_rayon_accessoire($mots, $a['name']), $b['count']]
+            <=> [recherche_rayon_accessoire($mots, $b['name']), $a['count']];
+    });
+    return $rayons;
 }
 
 /**

@@ -831,9 +831,29 @@ try {
 
         // Les filtres demandés.
         $filtres = [];
+        // Rayons homonymes regroupés : la clé est le nom plié. Un rayon de
+        // facette porte donc PLUSIEURS identifiants (`rayon=a,b`), et le
+        // filtre réunit leurs branches.
+        $groupes = [];
+        $membres = [];
+        foreach ($noeuds as $id => $noeud) {
+            $cle = recherche_plier(trim((string) $noeud['name']));
+            $groupes[(string) $id] = $cle;
+            $membres[$cle][] = (string) $id;
+        }
         $rayonChoisi = isset($_GET['rayon']) ? (string) $_GET['rayon'] : '';
-        if ($rayonChoisi !== '' && isset($noeuds[$rayonChoisi])) {
-            $filtres['rayon'] = array_fill_keys(rayons_branche($enfants, $rayonChoisi), true);
+        $idsChoisis = array_values(array_filter(
+            explode(',', $rayonChoisi),
+            static fn ($id) => $id !== '' && isset($noeuds[$id])
+        ));
+        if ($idsChoisis !== []) {
+            $branches = [];
+            foreach ($idsChoisis as $id) {
+                foreach (rayons_branche($enfants, $id) as $descendant) {
+                    $branches[$descendant] = true;
+                }
+            }
+            $filtres['rayon'] = $branches;
         }
         if (isset($_GET['marque']) && (string) $_GET['marque'] !== '') {
             $filtres['marque'] = (string) $_GET['marque'];
@@ -843,7 +863,7 @@ try {
             $filtres['max'] = max(0.0, (float) $_GET['max']);
         }
 
-        $f = recherche_filtrer($resultats, $filtres);
+        $f = recherche_filtrer($resultats, $filtres, $groupes);
         $retenus = recherche_trier($f['retenus'], $tri);
         $total = count($retenus);
         $pageIds = array_map(static fn ($r) => $r['id'], array_slice($retenus, $offset, $limit));
@@ -889,19 +909,22 @@ try {
 
         $facetteRayons = [];
         arsort($f['rayons']);
-        foreach ($f['rayons'] as $id => $count) {
-            $id = (string) $id;
-            if ($rayonAffichable($id)) {
-                $facetteRayons[] = $presenterRayon($id, $count);
+        foreach ($f['rayons'] as $cle => $count) {
+            $ids = array_values(array_filter($membres[(string) $cle] ?? [(string) $cle], $rayonAffichable));
+            if ($ids !== []) {
+                $rayon = $presenterRayon($ids[0], $count);
+                $rayon['id'] = implode(',', $ids);
+                $facetteRayons[] = $rayon;
             }
             if (count($facetteRayons) === 12) {
                 break;
             }
         }
         // Le rayon choisi reste affiché, même hors des douze premiers.
-        if ($rayonChoisi !== '' && isset($noeuds[$rayonChoisi])
-            && !in_array($rayonChoisi, array_column($facetteRayons, 'id'), true)) {
-            $facetteRayons[] = $presenterRayon($rayonChoisi, $total);
+        if ($idsChoisis !== [] && !in_array($rayonChoisi, array_column($facetteRayons, 'id'), true)) {
+            $rayon = $presenterRayon($idsChoisis[0], $total);
+            $rayon['id'] = $rayonChoisi;
+            $facetteRayons[] = $rayon;
         }
 
         $facetteMarques = [];
@@ -931,9 +954,17 @@ try {
                         $parSlug[$slug] = $presenterRayon($id, $count);
                     }
                 }
-                $rayonsNommes = array_values($parSlug);
-                usort($rayonsNommes, static fn ($a, $b) => $b['count'] <=> $a['count']);
-                $suggestions['rayons'] = array_slice($rayonsNommes, 0, 4);
+                // Un rayon d'accessoires recule, sauf si la saisie le demande :
+                // « guitare » propose Guitares & basses avant Accessoire
+                // guitares. Deux homonymes de slugs différents : le mieux fourni.
+                $parNom = [];
+                foreach ($parSlug as $rayon) {
+                    $cle = recherche_plier($rayon['name']);
+                    if ($rayon['count'] > ($parNom[$cle]['count'] ?? 0)) {
+                        $parNom[$cle] = $rayon;
+                    }
+                }
+                $suggestions['rayons'] = array_slice(recherche_trier_rayons($mots, array_values($parNom)), 0, 4);
             }
             $base = recherche_filtrer($resultats, []);
             foreach ($base['marques'] as $id => $marque) {

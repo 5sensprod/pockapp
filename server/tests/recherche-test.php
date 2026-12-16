@@ -89,6 +89,17 @@ $f = recherche_filtrer($res, ['rayon' => ['fk' => true], 'stock' => true, 'max' 
 verifier(array_column($f['retenus'], 'id') === [], 'filtres cumulés');
 $f = recherche_filtrer($res, ['rayon' => ['fk' => true], 'stock' => true]);
 verifier(array_column($f['retenus'], 'id') === ['c'], 'rayon et stock');
+$g = recherche_filtrer([
+    ['id' => 'a', 'marque_id' => null, 'marque' => null, 'prix' => 1.0, 'stock' => 1, 'categories' => ['e1', 'e2']],
+    ['id' => 'b', 'marque_id' => null, 'marque' => null, 'prix' => 1.0, 'stock' => 1, 'categories' => ['e2']],
+], [], ['e1' => 'guitares electriques', 'e2' => 'guitares electriques']);
+verifier($g['rayons'] === ['guitares electriques' => 2], 'rayons homonymes regroupés, un produit compté une fois');
+verifier(recherche_rayon_accessoire(['guitare'], 'Accessoire guitares'), 'un rayon d\'accessoires non demandé');
+verifier(!recherche_rayon_accessoire(['accessoire', 'guitare'], 'Accessoire guitares'), 'un rayon d\'accessoires demandé');
+$r = recherche_trier_rayons(['guitare'], [
+    ['name' => 'Accessoire guitares', 'count' => 506], ['name' => 'Guitares & basses', 'count' => 504], ['name' => 'Guitares folk', 'count' => 78],
+]);
+verifier(array_column($r, 'name') === ['Guitares & basses', 'Guitares folk', 'Accessoire guitares'], 'les accessoires après les instruments');
 $t = recherche_trier([
     ['nom' => 'b', 'score' => 10, 'prix' => 5.0], ['nom' => 'a', 'score' => 10, 'prix' => 9.0], ['nom' => 'c', 'score' => 50, 'prix' => 1.0],
 ], 'pertinence');
