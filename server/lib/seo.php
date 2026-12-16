@@ -137,6 +137,8 @@ function seo_route(string $requestUri): array
         $route['type'] = 'boutique';
     } elseif ($n === 1 && $tete === 'mentions-legales') {
         $route['type'] = 'mentions';
+    } elseif ($n === 1 && $tete === 'recherche') {
+        $route['type'] = 'recherche';
     } elseif ($tete === 'categorie-produit') {
         if ($n === 1) {
             $route['redirection'] = '/shop';
@@ -294,6 +296,24 @@ function seo_page_mentions(): array
         'canonique'   => SEO_SITE . '/mentions-legales',
         'robots'      => null,
         'og'          => ['type' => 'website', 'image' => SEO_IMAGE],
+        'jsonld'      => [],
+    ];
+}
+
+/**
+ * La page de résultats de recherche (16 décembre 2026) : elle existe (200),
+ * mais une page par saisie n'a rien à faire dans un index — `noindex`, et les
+ * liens vers les produits restent suivis.
+ */
+function seo_page_recherche(): array
+{
+    return [
+        'statut'      => 200,
+        'titre'       => seo_titre('Recherche'),
+        'description' => '',
+        'canonique'   => null,
+        'robots'      => 'noindex, follow',
+        'og'          => [],
         'jsonld'      => [],
     ];
 }

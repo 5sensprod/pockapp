@@ -684,86 +684,285 @@ try {
     }
 
     // ── Recherche ───────────────────────────────────────────────────────────
-    // Le site a une recherche ; sans cette action, elle continuerait à
-    // interroger WooCommerce pendant que les pages affichent notre catalogue —
-    // deux sources visibles côte à côte, avec des prix qui peuvent différer.
-    //
-    // Recherche volontairement simple : nom, référence, slug. Pas la
-    // description, qui contient du HTML et ferait remonter n'importe quoi sur
-    // un mot courant. Pas de pertinence pondérée non plus : MySQL 5.7 sans
-    // index FULLTEXT sur ces colonnes ne saurait pas la calculer, et une
-    // fausse pertinence est pire qu'un ordre alphabétique assumé.
+    // Refaite le 16 décembre 2026 (elle triait par ordre ALPHABÉTIQUE sur une
+    // sous-chaîne du nom : « guitare » rendait « Accordeur guitare » avant les
+    // guitares). Désormais :
+    // - chaque mot doit se retrouver dans le nom, la référence, la marque ou
+    //   le nom d'un rayon du produit (ancêtres compris) ;
+    // - la pertinence, les filtres et les facettes sont décidés par les
+    //   fonctions pures de `lib/recherche.php` (gardien :
+    //   `tests/recherche-test.php`) ;
+    // - filtres : `rayon` (identifiant, branche comprise), `marque`
+    //   (identifiant), `stock=1`, `max` (prix TTC) ; tri : `tri` =
+    //   pertinence | prix_asc | prix_desc ;
+    // - `suggestions=1` ajoute les rayons et marques dont le NOM répond à la
+    //   saisie (le panneau du header et le haut de la page de résultats).
+    // La description n'est toujours pas lue : elle porte du HTML et ferait
+    // remonter n'importe quoi sur un mot courant.
     if ($action === 'search') {
         $query = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
+        $mots = recherche_mots($query);
+        $tri = in_array($_GET['tri'] ?? '', ['prix_asc', 'prix_desc'], true) ? (string) $_GET['tri'] : 'pertinence';
+        $vide = [
+            'ok'          => true,
+            'query'       => $query,
+            'products'    => [],
+            'total'       => 0,
+            'page'        => 1,
+            'per_page'    => $limit,
+            'tri'         => $tri,
+            'facettes'    => ['rayons' => [], 'marques' => [], 'prix' => null, 'en_stock' => 0],
+            'suggestions' => ['rayons' => [], 'marques' => []],
+        ];
 
         // Deux caractères minimum : en dessous, la requête ramènerait une part
-        // notable des 2562 produits pour rien.
-        if (mb_strlen($query) < 2) {
-            respond(200, [
-                'ok'       => true,
-                'query'    => $query,
-                'products' => [],
-                'total'    => 0,
-                'page'     => 1,
-                'per_page' => $limit,
-            ]);
+        // notable du catalogue pour rien.
+        if (mb_strlen($query) < 2 || $mots === []) {
+            respond(200, $vide);
         }
 
-        // `%` et `_` sont des jokers LIKE : échappés, sinon une recherche sur
-        // « 100% » ramènerait tout. La valeur reste un paramètre lié.
-        // Pas d'antislash litteral dans ce fichier : addcslashes fait le travail,
-        // et chr(92) evite d'ecrire un echappement qui se relit mal.
-        $escaped = addcslashes($query, '%_' . chr(92));
-        $pattern = '%' . $escaped . '%';
+        $arbre = rayons_lire_arbre($pdo, $T_CATEGORIES);
+        $noeuds = $arbre['noeuds'];
+        $enfants = $arbre['enfants'];
 
-        // TROIS paramètres nommés DISTINCTS pour la même valeur, et ce n'est
-        // pas une coquetterie : le PDO est ouvert en préparation NATIVE
-        // (ATTR_EMULATE_PREPARES => false, ligne 106), et MySQL n'admet pas
-        // qu'un même paramètre nommé serve deux fois dans une requête — il
-        // lève HY093, remonté ici en « Lecture du catalogue impossible ».
-        // Constaté en production le 12 août 2026.
-        $where = '(p.name LIKE :q1 OR p.sku LIKE :q2 OR p.slug LIKE :q3)
-                  AND p.status = ' . $pdo->quote('published');
+        // Les rayons dont le NOM porte chaque mot, descendance comprise : un
+        // produit de « Folk 12 cordes » est une guitare même si ni son nom ni
+        // son rayon direct ne le disent.
+        $rayonsParMot = [];
+        foreach ($mots as $mot) {
+            $plie = recherche_plier($mot);
+            $ids = [];
+            foreach ($noeuds as $id => $noeud) {
+                if (strpos(recherche_plier((string) $noeud['name']), $plie) !== false) {
+                    foreach (rayons_branche($enfants, (string) $id) as $descendant) {
+                        $ids[$descendant] = true;
+                    }
+                }
+            }
+            $rayonsParMot[] = array_map('strval', array_keys($ids));
+        }
 
+        // Les candidats. Paramètres POSITIONNELS : voir `lib/recherche.php`.
+        $clauses = [];
+        $params = [];
+        foreach ($mots as $i => $mot) {
+            $motif = '%' . addcslashes($mot, '%_' . chr(92)) . '%';
+            $clause = 'p.name LIKE ? OR p.sku LIKE ? OR b.name LIKE ?';
+            array_push($params, $motif, $motif, $motif);
+            if ($rayonsParMot[$i] !== []) {
+                $clause .= sprintf(
+                    ' OR p.legacy_id IN (SELECT pc.product_legacy_id FROM `%s` pc WHERE pc.category_legacy_id IN (%s))',
+                    $T_PRODCAT,
+                    implode(',', array_fill(0, count($rayonsParMot[$i]), '?'))
+                );
+                array_push($params, ...$rayonsParMot[$i]);
+            }
+            $clauses[] = '(' . $clause . ')';
+        }
         $st = $pdo->prepare(sprintf(
-            'SELECT %s
+            "SELECT p.legacy_id, p.name, p.sku, p.price_ttc, p.stock, p.brand, b.name AS brand_name
                FROM `%s` p
           LEFT JOIN `%s` b ON b.legacy_id = p.brand
-              WHERE %s
-              ORDER BY p.name ASC
-              LIMIT :limit OFFSET :offset',
-            $PRODUCT_COLUMNS,
+              WHERE p.status = 'published' AND %s",
             $T_PRODUCTS,
             $T_BRANDS,
-            $where
+            implode(' AND ', $clauses)
         ));
-        foreach (['q1', 'q2', 'q3'] as $name) {
-            $st->bindValue(':' . $name, $pattern, PDO::PARAM_STR);
-        }
-        $st->bindValue(':limit', $limit, PDO::PARAM_INT);
-        $st->bindValue(':offset', $offset, PDO::PARAM_INT);
-        $st->execute();
-        $found = $st->fetchAll();
+        $st->execute($params);
+        $candidats = $st->fetchAll();
 
-        $stCount = $pdo->prepare(sprintf(
-            'SELECT COUNT(*) AS total FROM `%s` p WHERE %s',
-            $T_PRODUCTS,
-            $where
-        ));
-        // Le comptage réutilise le MÊME $where : il porte donc les mêmes trois
-        // paramètres, et les oublier ici aurait reproduit la panne à l'identique.
-        foreach (['q1', 'q2', 'q3'] as $name) {
-            $stCount->bindValue(':' . $name, $pattern, PDO::PARAM_STR);
+        // Leurs rayons directs, en une requête.
+        $rayonsDe = [];
+        if ($candidats !== []) {
+            $ids = array_map(static fn ($c) => (string) $c['legacy_id'], $candidats);
+            $st = $pdo->prepare(sprintf(
+                'SELECT product_legacy_id, category_legacy_id FROM `%s` WHERE product_legacy_id IN (%s)',
+                $T_PRODCAT,
+                implode(',', array_fill(0, count($ids), '?'))
+            ));
+            $st->execute($ids);
+            foreach ($st->fetchAll() as $paire) {
+                $rayonsDe[(string) $paire['product_legacy_id']][] = (string) $paire['category_legacy_id'];
+            }
         }
-        $stCount->execute();
+
+        // Noms d'un rayon et de ses ancêtres, mis en cache par rayon.
+        $nomsDuRayon = [];
+        $nomsDe = static function (string $id) use (&$nomsDuRayon, $noeuds): array {
+            if (!isset($nomsDuRayon[$id])) {
+                $noms = isset($noeuds[$id]) ? [(string) $noeuds[$id]['name']] : [];
+                foreach (rayons_ancetres($noeuds, $id) as $ancetre) {
+                    $noms[] = $ancetre['name'];
+                }
+                $nomsDuRayon[$id] = $noms;
+            }
+            return $nomsDuRayon[$id];
+        };
+
+        $resultats = [];
+        foreach ($candidats as $c) {
+            $id = (string) $c['legacy_id'];
+            $rayons = $rayonsDe[$id] ?? [];
+            $noms = [];
+            foreach ($rayons as $rayon) {
+                array_push($noms, ...$nomsDe($rayon));
+            }
+            $score = recherche_score($mots, [
+                'nom'        => (string) $c['name'],
+                'marque'     => $c['brand_name'] !== null ? (string) $c['brand_name'] : null,
+                'sku'        => $c['sku'] !== null ? (string) $c['sku'] : null,
+                'categories' => array_values(array_unique($noms)),
+                'stock'      => (int) $c['stock'],
+            ]);
+            if ($score === null) {
+                continue;
+            }
+            $resultats[] = [
+                'id'         => $id,
+                'nom'        => (string) $c['name'],
+                'score'      => $score,
+                'marque_id'  => $c['brand'] !== null && $c['brand'] !== '' ? (string) $c['brand'] : null,
+                'marque'     => $c['brand_name'] !== null ? (string) $c['brand_name'] : null,
+                'prix'       => (float) $c['price_ttc'],
+                'stock'      => (int) $c['stock'],
+                'categories' => $rayons,
+            ];
+        }
+
+        // Les filtres demandés.
+        $filtres = [];
+        $rayonChoisi = isset($_GET['rayon']) ? (string) $_GET['rayon'] : '';
+        if ($rayonChoisi !== '' && isset($noeuds[$rayonChoisi])) {
+            $filtres['rayon'] = array_fill_keys(rayons_branche($enfants, $rayonChoisi), true);
+        }
+        if (isset($_GET['marque']) && (string) $_GET['marque'] !== '') {
+            $filtres['marque'] = (string) $_GET['marque'];
+        }
+        $filtres['stock'] = ($_GET['stock'] ?? '') === '1';
+        if (isset($_GET['max']) && is_numeric($_GET['max'])) {
+            $filtres['max'] = max(0.0, (float) $_GET['max']);
+        }
+
+        $f = recherche_filtrer($resultats, $filtres);
+        $retenus = recherche_trier($f['retenus'], $tri);
+        $total = count($retenus);
+        $pageIds = array_map(static fn ($r) => $r['id'], array_slice($retenus, $offset, $limit));
+
+        $produits = [];
+        if ($pageIds !== []) {
+            $st = $pdo->prepare(sprintf(
+                'SELECT %s FROM `%s` p LEFT JOIN `%s` b ON b.legacy_id = p.brand WHERE p.legacy_id IN (%s)',
+                $PRODUCT_COLUMNS,
+                $T_PRODUCTS,
+                $T_BRANDS,
+                implode(',', array_fill(0, count($pageIds), '?'))
+            ));
+            $st->execute($pageIds);
+            $lignes = [];
+            foreach ($st->fetchAll() as $ligne) {
+                $lignes[(string) $ligne['legacy_id']] = $ligne;
+            }
+            // L'ordre est celui de la pertinence, pas celui de MySQL.
+            foreach ($pageIds as $id) {
+                if (isset($lignes[$id])) {
+                    $item = present_product($lignes[$id]);
+                    $produits[] = $item;
+                }
+            }
+        }
+
+        // Un rayon de facette doit pouvoir s'afficher : ni « * » (rubriques
+        // techniques de la reprise), ni « 01- » (rangements de caisse).
+        $rayonAffichable = static function (string $id) use ($noeuds): bool {
+            $nom = trim((string) ($noeuds[$id]['name'] ?? ''));
+            return $nom !== '' && $nom[0] !== '*' && stripos($nom, '01-') !== 0
+                && ($noeuds[$id]['slug'] ?? '') !== '';
+        };
+        $presenterRayon = static function (string $id, int $count) use ($noeuds): array {
+            return [
+                'id'    => $id,
+                'slug'  => (string) $noeuds[$id]['slug'],
+                'name'  => trim((string) $noeuds[$id]['name']),
+                'count' => $count,
+            ];
+        };
+
+        $facetteRayons = [];
+        arsort($f['rayons']);
+        foreach ($f['rayons'] as $id => $count) {
+            $id = (string) $id;
+            if ($rayonAffichable($id)) {
+                $facetteRayons[] = $presenterRayon($id, $count);
+            }
+            if (count($facetteRayons) === 12) {
+                break;
+            }
+        }
+        // Le rayon choisi reste affiché, même hors des douze premiers.
+        if ($rayonChoisi !== '' && isset($noeuds[$rayonChoisi])
+            && !in_array($rayonChoisi, array_column($facetteRayons, 'id'), true)) {
+            $facetteRayons[] = $presenterRayon($rayonChoisi, $total);
+        }
+
+        $facetteMarques = [];
+        foreach ($f['marques'] as $id => $marque) {
+            $facetteMarques[] = ['id' => (string) $id, 'name' => $marque['name'], 'count' => $marque['count']];
+        }
+        usort($facetteMarques, static fn ($a, $b) => [$b['count'], $a['name']] <=> [$a['count'], $b['name']]);
+
+        // Les rayons et marques dont le NOM répond à toute la saisie.
+        $suggestions = ['rayons' => [], 'marques' => []];
+        if (($_GET['suggestions'] ?? '') === '1') {
+            $nommes = [];
+            foreach ($noeuds as $id => $noeud) {
+                $id = (string) $id;
+                if ($rayonAffichable($id) && recherche_nom_correspond($mots, (string) $noeud['name'])) {
+                    $nommes[] = $id;
+                }
+            }
+            if ($nommes !== []) {
+                $paires = rayons_paires_publiees($pdo, $T_PRODCAT, $T_PRODUCTS, null);
+                $parSlug = [];
+                foreach ($nommes as $id) {
+                    $count = rayons_compter(rayons_branche($enfants, $id), $paires);
+                    $slug = (string) $noeuds[$id]['slug'];
+                    // Deux rayons homonymes : le mieux fourni, comme `category`.
+                    if ($count > 0 && $count > ($parSlug[$slug]['count'] ?? 0)) {
+                        $parSlug[$slug] = $presenterRayon($id, $count);
+                    }
+                }
+                $rayonsNommes = array_values($parSlug);
+                usort($rayonsNommes, static fn ($a, $b) => $b['count'] <=> $a['count']);
+                $suggestions['rayons'] = array_slice($rayonsNommes, 0, 4);
+            }
+            $base = recherche_filtrer($resultats, []);
+            foreach ($base['marques'] as $id => $marque) {
+                foreach ($mots as $mot) {
+                    if (recherche_nom_correspond([$mot], $marque['name'])) {
+                        $suggestions['marques'][] = ['id' => (string) $id, 'name' => $marque['name'], 'count' => $marque['count']];
+                        break;
+                    }
+                }
+            }
+            usort($suggestions['marques'], static fn ($a, $b) => $b['count'] <=> $a['count']);
+            $suggestions['marques'] = array_slice($suggestions['marques'], 0, 3);
+        }
 
         respond(200, [
-            'ok'       => true,
-            'query'    => $query,
-            'products' => array_map('present_product', $found),
-            'total'    => (int) ($stCount->fetch()['total'] ?? 0),
-            'page'     => $page,
-            'per_page' => $limit,
+            'ok'          => true,
+            'query'       => $query,
+            'products'    => $produits,
+            'total'       => $total,
+            'page'        => $page,
+            'per_page'    => $limit,
+            'tri'         => $tri,
+            'facettes'    => [
+                'rayons'   => $facetteRayons,
+                'marques'  => array_slice($facetteMarques, 0, 40),
+                'prix'     => $f['prix'],
+                'en_stock' => $f['en_stock'],
+            ],
+            'suggestions' => $suggestions,
         ]);
     }
 

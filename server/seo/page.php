@@ -234,6 +234,8 @@ function page_decrire(array $route): ?array
             return seo_page_boutique();
         case 'mentions':
             return seo_page_mentions();
+        case 'recherche':
+            return seo_page_recherche();
         case 'inconnu':
             return seo_page_introuvable();
     }

@@ -45,6 +45,8 @@ verifier(seo_route('/')['type'] === 'accueil', '/ est l\'accueil');
 verifier(seo_route('/?utm_source=x')['type'] === 'accueil', 'la requête ne change pas la route');
 verifier(seo_route('/shop')['type'] === 'boutique' && seo_route('/shop/')['type'] === 'boutique', '/shop, barre finale ou non');
 verifier(seo_route('/mentions-legales')['type'] === 'mentions', 'mentions légales');
+verifier(seo_route('/recherche?q=guitare')['type'] === 'recherche', 'la page de recherche existe');
+verifier(seo_page_recherche()['statut'] === 200 && seo_page_recherche()['robots'] === 'noindex, follow', 'recherche : 200, non indexée');
 $r = seo_route('/categorie-produit/guitares/folk?page=3');
 verifier($r['type'] === 'rayon' && $r['slug'] === 'folk' && $r['page'] === 3, 'un rayon se lit sur le dernier segment, avec sa page');
 verifier(seo_route('/categorie-produit/folk?page=-2')['page'] === 1, 'une page négative vaut 1');
