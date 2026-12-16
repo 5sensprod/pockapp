@@ -544,6 +544,18 @@ passer avant de déposer** `images-sync.php`, `vignettes.php` et `catalog.php`,
 qui incluent `server/lib/vignettes.php`. Conception : §10 de
 `16-conception-images.md`.
 
+**Le même jour, toute URL d'image porte une VERSION** — `image`, `gallery`,
+`thumbs`, `brand.image`, et l'`image` des catégories et des marques :
+`…/products/pa_x/0.jpg?v=3f786850e387`, les 12 premiers caractères
+alphanumériques de l'`image_checksum` de l'entité (`medias_version()`,
+`server/lib/medias.php`). Le nom d'une image étant calculé, une photo remplacée
+se réécrit sous le MÊME nom ; sans version, le navigateur gardait l'ancienne
+par son cache heuristique, des jours parfois. L'empreinte change dès qu'une
+image de l'entité change, s'ajoute, s'en va ou change de rang : l'adresse aussi.
+Sans empreinte, pas de suffixe. Le bundle consomme l'URL telle quelle et ne la
+découpe jamais. Les balises `og:image` et le sitemap (`server/seo/`) ne sont
+pas versionnés.
+
 **Depuis le 15 septembre 2026, `links` s'ajoute — sur la SEULE action
 `product`** (§4.1 quater). Comme `gallery`, et pour la même raison : aucune
 grille n'affiche de liens. Il est **toujours présent sur la fiche**,

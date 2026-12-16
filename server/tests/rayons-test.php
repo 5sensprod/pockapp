@@ -92,5 +92,16 @@ verifier(medias_urls($base, '{"a":"x.jpg"}') === [], 'un objet n\'est pas une li
 verifier(medias_urls('', '["a.jpg"]') === [], 'sans préfixe, aucune URL');
 verifier(medias_urls($base, '[]') === [] && medias_urls($base, null) === [], 'liste vide ou absente');
 
+// La version dans l'URL (16 décembre 2026) : une photo remplacée sous le même
+// nom devient une nouvelle adresse.
+$sha = '3f786850e387550fdab836ed7e6dc881de23001b';
+verifier(medias_version($sha) === '?v=3f786850e387', 'version : 12 premiers caractères de l\'empreinte');
+verifier(medias_version(null) === '' && medias_version('') === '', 'sans empreinte, pas de suffixe');
+verifier(medias_version('aucune-image') === '?v=aucuneimage', 'caractères hors [A-Za-z0-9] retirés');
+verifier(medias_version('"><script>') === '?v=script', 'rien d\'injectable ne passe');
+verifier(medias_urls($base, '["products/p/0.jpg","products/p/1.jpg"]', medias_version($sha)) === ['https://m.example/media/products/p/0.jpg?v=3f786850e387', 'https://m.example/media/products/p/1.jpg?v=3f786850e387'], 'la version suit chaque rang');
+verifier(medias_urls($base, '["products/p/0.jpg"]') === ['https://m.example/media/products/p/0.jpg'], 'sans version : l\'URL d\'avant');
+verifier(medias_version('aaaaaaaaaaaa1') !== medias_version('aaaaaaaaaaab1'), 'empreintes différentes, versions différentes');
+
 echo $echecs === 0 ? "OK — $total cas\n" : "$echecs échec(s) sur $total cas\n";
 exit($echecs === 0 ? 0 : 1);

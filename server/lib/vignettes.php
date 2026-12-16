@@ -385,7 +385,7 @@ function vignettes_colonne(string $kind, string $legacyId, ?array $noms): ?strin
  *
  * @return array<string,string>|null
  */
-function vignettes_urls(string $base, ?string $thumbPaths): ?array
+function vignettes_urls(string $base, ?string $thumbPaths, string $version = ''): ?array
 {
     if ($thumbPaths === null || $thumbPaths === '' || $base === '') {
         return null;
@@ -402,7 +402,9 @@ function vignettes_urls(string $base, ?string $thumbPaths): ?array
         if (!is_string($chemin) || $chemin === '' || strpos($chemin, '..') !== false) {
             return null;
         }
-        $urls[(string) $taille] = $base . ltrim($chemin, '/');
+        // `$version` : `medias_version()` de l'entité (lib/medias.php) — une
+        // vignette se réécrit sous le même nom quand la photo change.
+        $urls[(string) $taille] = $base . ltrim($chemin, '/') . $version;
     }
     return $urls;
 }

@@ -293,7 +293,8 @@ function present_product(array $row, bool $withGallery = false): array
                 'image' => brand_image_url(
                     ($row['brand_image_paths'] ?? null) !== null
                         ? (string) $row['brand_image_paths']
-                        : null
+                        : null,
+                    $row['brand_image_checksum'] ?? null
                 ),
             ]
             : null,
@@ -322,7 +323,7 @@ function present_product(array $row, bool $withGallery = false): array
     // « non demandé ». Sur la fiche il est TOUJOURS là, éventuellement vide.
     $images = media_urls(($row['product_image_paths'] ?? null) !== null
         ? (string) $row['product_image_paths']
-        : null);
+        : null, $row['product_image_checksum'] ?? null);
 
     // Presque toujours null, et c'est le cas NORMAL, pas une panne : UN produit
     // sur 2412 publiés est en ligne au 20 août 2026 (inventaire images-sync.php,
@@ -339,7 +340,7 @@ function present_product(array $row, bool $withGallery = false): array
     $product['thumbs'] = $product['image'] !== null
         ? vignettes_urls(MEDIA_BASE_URL, ($row['product_thumb_paths'] ?? null) !== null
             ? (string) $row['product_thumb_paths']
-            : null)
+            : null, medias_version($row['product_image_checksum'] ?? null))
         : null;
 
     if ($withGallery) {
@@ -395,11 +396,11 @@ function present_product(array $row, bool $withGallery = false): array
  * produit depuis le 20 août 2026 : `image_paths` fait foi, jamais le contenu
  * du répertoire, et l'absence de `media_base_url` rend null.
  */
-function brand_image_url(?string $imagePaths): ?string
+function brand_image_url(?string $imagePaths, ?string $imageChecksum = null): ?string
 {
     // Une marque n'expose que son logo : le rang 0 de sa liste, et rien
     // d'autre. Une page produit veut un logo, pas la galerie de la marque.
-    return media_urls($imagePaths)[0] ?? null;
+    return media_urls($imagePaths, $imageChecksum)[0] ?? null;
 }
 
 /**
@@ -427,11 +428,13 @@ function brand_image_url(?string $imagePaths): ?string
  *
  * @return list<string>
  */
-function media_urls(?string $imagePaths): array
+function media_urls(?string $imagePaths, ?string $imageChecksum = null): array
 {
     // La lecture est dans `lib/medias.php` depuis le 16 décembre 2026, partagée
     // avec le rendu serveur des pages ; les raisons ci-dessus y valent toujours.
-    return medias_urls(MEDIA_BASE_URL, $imagePaths);
+    // `$imageChecksum` met la version dans l'URL (`medias_version()`) : une
+    // photo remplacée sous le même nom devient une nouvelle adresse.
+    return medias_urls(MEDIA_BASE_URL, $imagePaths, medias_version($imageChecksum));
 }
 
 /**
@@ -448,7 +451,8 @@ function categorie_vignettes(array $row): ?array
     }
     return vignettes_urls(
         MEDIA_BASE_URL,
-        ($row['thumb_paths'] ?? null) !== null ? (string) $row['thumb_paths'] : null
+        ($row['thumb_paths'] ?? null) !== null ? (string) $row['thumb_paths'] : null,
+        medias_version($row['image_checksum'] ?? null)
     );
 }
 
@@ -474,7 +478,9 @@ $PRODUCT_COLUMNS = 'p.legacy_id, p.name, p.slug, p.sku, p.description,
                     p.featured, p.featured_label, p.availability_label,
                     p.brand, b.name AS brand_name,
                     b.image_paths AS brand_image_paths,
+                    b.image_checksum AS brand_image_checksum,
                     p.image_paths AS product_image_paths,
+                    p.image_checksum AS product_image_checksum,
                     p.thumb_paths AS product_thumb_paths';
 
 // Préfiltre commun à la vitrine et au compteur. promo_active tranche ensuite.
@@ -501,13 +507,13 @@ try {
     if ($action === 'categories') {
         $rows = $pdo->query(sprintf(
             'SELECT c.legacy_id, c.name, c.slug, c.description, c.parent,
-                    c.is_featured, c.image_paths, c.thumb_paths,
+                    c.is_featured, c.image_paths, c.thumb_paths, c.image_checksum,
                     COUNT(pc.product_legacy_id) AS product_count
                FROM `%s` c
                JOIN `%s` pc ON pc.category_legacy_id = c.legacy_id
                JOIN `%s` p ON p.legacy_id = pc.product_legacy_id AND p.status = %s
               GROUP BY c.legacy_id, c.name, c.slug, c.description, c.parent,
-                       c.is_featured, c.image_paths, c.thumb_paths
+                       c.is_featured, c.image_paths, c.thumb_paths, c.image_checksum
               ORDER BY product_count DESC, c.name ASC',
             $T_CATEGORIES,
             $T_PRODCAT,
@@ -526,7 +532,8 @@ try {
                     'parent'        => $row['parent'] !== null ? (string) $row['parent'] : null,
                     'is_featured'   => (bool) $row['is_featured'],
                     'image'         => media_urls(
-                        $row['image_paths'] !== null ? (string) $row['image_paths'] : null
+                        $row['image_paths'] !== null ? (string) $row['image_paths'] : null,
+                        $row['image_checksum'] ?? null
                     )[0] ?? null,
                     'thumbs'        => categorie_vignettes($row),
                     'product_count' => (int) $row['product_count'],
@@ -544,7 +551,7 @@ try {
     // choix éditorial fait dans PocketApp.
     if ($action === 'featured-categories') {
         $rows = $pdo->query(sprintf(
-            'SELECT legacy_id, name, slug, description, parent, image_paths, thumb_paths
+            'SELECT legacy_id, name, slug, description, parent, image_paths, thumb_paths, image_checksum
                FROM `%s`
               WHERE is_featured = 1
               ORDER BY name ASC',
@@ -562,7 +569,8 @@ try {
                     'parent'      => $row['parent'] !== null ? (string) $row['parent'] : null,
                     'is_featured' => true,
                     'image'       => media_urls(
-                        $row['image_paths'] !== null ? (string) $row['image_paths'] : null
+                        $row['image_paths'] !== null ? (string) $row['image_paths'] : null,
+                        $row['image_checksum'] ?? null
                     )[0] ?? null,
                     'thumbs'      => categorie_vignettes($row),
                 ];
@@ -588,11 +596,11 @@ try {
     // les écarte, un annuaire de marques les garderait.
     if ($action === 'brands') {
         $rows = $pdo->query(sprintf(
-            'SELECT b.legacy_id, b.name, b.slug, b.image_paths,
+            'SELECT b.legacy_id, b.name, b.slug, b.image_paths, b.image_checksum,
                     COUNT(p.legacy_id) AS product_count
                FROM `%s` b
                JOIN `%s` p ON p.brand = b.legacy_id AND p.status = %s
-              GROUP BY b.legacy_id, b.name, b.slug, b.image_paths
+              GROUP BY b.legacy_id, b.name, b.slug, b.image_paths, b.image_checksum
               ORDER BY product_count DESC, b.name ASC',
             $T_BRANDS,
             $T_PRODUCTS,
@@ -607,7 +615,8 @@ try {
                     'name'          => (string) $row['name'],
                     'slug'          => $row['slug'] !== null ? (string) $row['slug'] : null,
                     'image'         => brand_image_url(
-                        $row['image_paths'] !== null ? (string) $row['image_paths'] : null
+                        $row['image_paths'] !== null ? (string) $row['image_paths'] : null,
+                        $row['image_checksum'] ?? null
                     ),
                     'product_count' => (int) $row['product_count'],
                 ];
