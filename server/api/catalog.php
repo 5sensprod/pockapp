@@ -37,6 +37,8 @@ require_once __DIR__ . '/../lib/availability.php';
 require_once __DIR__ . '/../lib/rayons.php';
 require_once __DIR__ . '/../lib/medias.php';
 require_once __DIR__ . '/../lib/recherche.php';
+// L'ETag, le 304 et l'en-tête de cache (16 décembre 2026).
+require_once __DIR__ . '/../lib/cache-http.php';
 
 // ---------------------------------------------------------------------------
 // Sortie
@@ -45,13 +47,17 @@ require_once __DIR__ . '/../lib/recherche.php';
 /** @param array<string,mixed> $payload */
 function respond(int $status, array $payload): void
 {
+    $corps = (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
 
     // Cache court côté navigateur ET côté proxy : le catalogue ne bouge qu'aux
     // exports, et le mutualisé n'aime pas les rafales. Cinq minutes suffisent à
-    // absorber un pic sans donner l'impression d'un site figé.
-    header('Cache-Control: public, max-age=300');
+    // absorber un pic sans donner l'impression d'un site figé. Depuis le
+    // 16 décembre 2026 : revalidation en arrière-plan pendant une heure, ETag
+    // et 304, et jamais d'erreur 5xx en cache (`lib/cache-http.php`).
+    header('Cache-Control: ' . cache_http_controle($status));
 
     // CORS ouvert en lecture. Ce n'est pas un relâchement : la ressource est
     // publique par construction, et sans cet en-tête le site en DÉVELOPPEMENT
@@ -60,7 +66,16 @@ function respond(int $status, array $payload): void
     header('Access-Control-Allow-Origin: *');
     header('Access-Control-Allow-Methods: GET, OPTIONS');
 
-    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if ($status === 200) {
+        $etag = cache_http_etag($corps);
+        header('ETag: ' . $etag);
+        if (cache_http_correspond((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''), $etag)) {
+            http_response_code(304);
+            exit;
+        }
+    }
+
+    echo $corps;
     exit;
 }
 
