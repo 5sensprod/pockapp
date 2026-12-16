@@ -89,6 +89,7 @@ import {
 } from './hooks/use-image-sync'
 import { type SyncState, syncStateOf } from './lib/catalog-export'
 import { exportBlocker } from './lib/export-selection'
+import { EMPTY_IMAGE_CHECKSUM, imagesARetirer } from './lib/image-checksum'
 import {
 	type OnlineCategoryNode,
 	buildOnlineCatalog,
@@ -503,10 +504,23 @@ function CatalogueEnLigneContent({
 	const imageRows = useMemo<ImageRow[]>(() => {
 		const rows: ImageRow[] = []
 
+		// Une fiche SANS image n'est listée que si le miroir lui en connaît
+		// encore (`imagesARetirer`, 17 décembre 2026) : elle part alors avec une
+		// liste vide, et le serveur efface photo et vignettes. Son empreinte se
+		// sait sans rien lire — `aucune-image` —, d'où `empreinteDe`.
+		const empreinteDe = (entity: ImageRow['entity']) =>
+			entity.images.length === 0
+				? EMPTY_IMAGE_CHECKSUM
+				: localImageChecksums.lookup(entity)
+
 		for (const brand of brands.data ?? []) {
-			if (!brand.image) continue
+			if (
+				!brand.image &&
+				!imagesARetirer(brand.legacy_id, imageInventory.data?.brands)
+			)
+				continue
 			const entity = toImageBearing(pb, brand)
-			const checksum = localImageChecksums.lookup(entity)
+			const checksum = empreinteDe(entity)
 			rows.push({
 				kind: 'brands',
 				entity,
@@ -521,9 +535,13 @@ function CatalogueEnLigneContent({
 		}
 
 		for (const category of categories.data ?? []) {
-			if (!category.image) continue
+			if (
+				!category.image &&
+				!imagesARetirer(category.legacy_id, imageInventory.data?.categories)
+			)
+				continue
 			const entity = toImageBearing(pb, category)
-			const checksum = localImageChecksums.lookup(entity)
+			const checksum = empreinteDe(entity)
 			rows.push({
 				kind: 'categories',
 				entity,
@@ -561,9 +579,14 @@ function CatalogueEnLigneContent({
 		// l'onglet, avant tout calcul d'empreinte.
 		const produitsAvecRecence: { row: ImageRow; recence: string }[] = []
 		for (const product of shownProducts) {
-			if (!product.image && !(product.gallery?.length ?? 0)) continue
+			if (
+				!product.image &&
+				!(product.gallery?.length ?? 0) &&
+				!imagesARetirer(product.legacy_id, imageInventory.data?.products)
+			)
+				continue
 			const entity = toProductImageBearing(pb, product)
-			const checksum = localImageChecksums.lookup(entity)
+			const checksum = empreinteDe(entity)
 			produitsAvecRecence.push({
 				row: {
 					kind: 'products',
@@ -616,7 +639,9 @@ function CatalogueEnLigneContent({
 							? `, ${outcome.cleaned.files} devenue(s) inutile(s) effacée(s)`
 							: ''
 						toast.success(
-							`${row.entity.name} : ${outcome.paths.length} image(s) en ligne${menage}`,
+							outcome.paths.length === 0
+								? `${row.entity.name} : images retirées du site${menage}`
+								: `${row.entity.name} : ${outcome.paths.length} image(s) en ligne${menage}`,
 						)
 					},
 					onError: (cause) => toast.error(cause.message),

@@ -13,6 +13,7 @@ import {
 	extensionOf,
 	imageChecksumOf,
 	imageChecksumOfDigests,
+	imagesARetirer,
 	orderedImageNames,
 	remoteImagePath,
 } from './image-checksum'
@@ -188,5 +189,22 @@ describe('la liste ordonnée d’un produit, bout à bout', () => {
 		expect(await empreinteDe('a.jpg', ['b.png'])).toBe(
 			await empreinteDe('a.jpg', ['b.png']),
 		)
+	})
+})
+
+describe('imagesARetirer', () => {
+	const distant = { a: 'f00d', b: EMPTY_IMAGE_CHECKSUM }
+
+	it('liste une fiche sans image que le miroir connaît encore avec des images', () => {
+		expect(imagesARetirer('a', distant)).toBe(true)
+	})
+
+	it('ignore une fiche déjà retirée (`aucune-image`)', () => {
+		expect(imagesARetirer('b', distant)).toBe(false)
+	})
+
+	it('ignore une fiche jamais envoyée, ou un inventaire pas encore lu', () => {
+		expect(imagesARetirer('c', distant)).toBe(false)
+		expect(imagesARetirer('a', undefined)).toBe(false)
 	})
 })

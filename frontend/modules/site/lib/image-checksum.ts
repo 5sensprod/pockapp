@@ -37,6 +37,28 @@
  */
 export const EMPTY_IMAGE_CHECKSUM = 'aucune-image'
 
+/**
+ * Vrai si une fiche qui n'a PLUS aucune image doit tout de même partir : le
+ * miroir lui en connaît encore (17 décembre 2026).
+ *
+ * L'onglet Images ne listait que les fiches PORTANT une image. Retirer la
+ * dernière photo d'un produit — ou le logo d'une marque, l'image d'une
+ * catégorie — le faisait donc disparaître de l'onglet, et rien ne partait : le
+ * serveur gardait l'ancienne photo et ses vignettes, et le site continuait de
+ * l'afficher. Le serveur, lui, sait recevoir une liste vide (`aucune-image`) :
+ * il remet la colonne à vide et efface le dossier.
+ *
+ * Inconnue du miroir, ou déjà `aucune-image` : rien à retirer, la fiche reste
+ * hors de l'onglet comme avant.
+ */
+export function imagesARetirer(
+	legacyId: string,
+	inventaireDistant: Record<string, string> | undefined,
+): boolean {
+	const distant = inventaireDistant?.[legacyId]
+	return distant !== undefined && distant !== EMPTY_IMAGE_CHECKSUM
+}
+
 const hex = (buffer: ArrayBuffer): string =>
 	[...new Uint8Array(buffer)]
 		.map((b) => b.toString(16).padStart(2, '0'))
