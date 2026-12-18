@@ -1,6 +1,6 @@
-import { z } from 'zod'
 import { MAX_MESSAGE, messageNormalise } from '@/lib/catalog/availability'
 import { MAX_LIBELLE, libelleNormalise } from '@/lib/catalog/featured'
+import { z } from 'zod'
 
 import {
 	MAX_LIENS,
@@ -16,6 +16,67 @@ import type {
 // règle de la modale : PocketBase reçoit toujours un nombre positif.
 const money = z.coerce.number().min(0, 'Valeur négative impossible')
 
+/** Le plafond du champ `description` dans le schéma PocketBase. */
+export const DESCRIPTION_MAX = 20000
+
+/** Le nom d'un champ tel que le vendeur le connaît, pour le message de refus. */
+const LIBELLES_CHAMPS: Record<string, string> = {
+	name: 'Nom',
+	designation: 'Désignation',
+	sku: 'Référence',
+	barcode: 'Code-barres',
+	description: 'Description',
+	price_ttc: 'Prix TTC',
+	promo_price_ttc: 'Prix promo',
+	promo_start: 'Début de promo',
+	promo_end: 'Fin de promo',
+	sale_state: 'Solde / promo',
+	purchase_price_ht: "Prix d'achat",
+	tax_rate: 'TVA',
+	stock: 'Stock',
+	stock_comment: 'Commentaire de stock',
+	stock_b: 'Stock B',
+	stock_b_price_ttc: 'Prix Stock B',
+	min_stock: 'Stock minimum',
+	featured_label: 'Libellé de mise en avant',
+	availability_label: 'Message de disponibilité',
+	web_links: 'Liens',
+}
+
+function premierMessage(erreur: unknown): string | undefined {
+	if (!erreur || typeof erreur !== 'object') return undefined
+	const { message } = erreur as { message?: unknown }
+	if (typeof message === 'string' && message !== '') return message
+	// `ref` est l'élément DOM du champ chez react-hook-form : on n'y descend pas.
+	for (const [cle, enfant] of Object.entries(
+		erreur as Record<string, unknown>,
+	)) {
+		if (cle === 'ref' || cle === 'types') continue
+		const trouve = premierMessage(enfant)
+		if (trouve) return trouve
+	}
+	return undefined
+}
+
+/**
+ * Ce qu'on dit quand la validation refuse l'enregistrement. Sans lui, un champ
+ * qui n'est pas affiché (la description, éditée dans une modale) bloquait la
+ * fiche en silence : constaté le 18 décembre 2026 sur 13 fiches du magasin.
+ */
+export function messageRefusFormulaire(
+	erreurs: Record<string, unknown>,
+): string {
+	const lignes = Object.entries(erreurs)
+		.map(([champ, erreur]) => {
+			const libelle = LIBELLES_CHAMPS[champ] ?? champ
+			const message = premierMessage(erreur)
+			return message ? `${libelle} : ${message}` : libelle
+		})
+		.filter(Boolean)
+	if (lignes.length === 0) return 'Enregistrement refusé'
+	return `Enregistrement refusé — ${lignes.join(' · ')}`
+}
+
 // Une date calendaire « AAAA-MM-JJ », ou vide = sans borne. C'est la forme
 // que rend `<input type="date">`, et celle du schéma
 // (`add_promo_period_to_products.go`).
@@ -29,7 +90,15 @@ const productDetailObject = z.object({
 	designation: z.string().max(255).optional(),
 	sku: z.string().max(50).optional(),
 	barcode: z.string().max(50).optional(),
-	description: z.string().max(20000).optional(),
+	// Borne du schéma PocketBase. Une fiche importée peut la dépasser (styles
+	// recopiés d'un site, `lib/catalog/html-colle.ts`) : le message doit le DIRE,
+	// sinon la fiche entière refuse de s'enregistrer sans explication.
+	description: z
+		.string()
+		.max(DESCRIPTION_MAX, {
+			message: `Description trop longue (${DESCRIPTION_MAX.toLocaleString('fr-FR')} caractères au plus)`,
+		})
+		.optional(),
 	type: z.enum(['simple', 'service']),
 	status: z.enum(['draft', 'published']),
 	commercial_state: z.enum(['', 'used', 'rental']),

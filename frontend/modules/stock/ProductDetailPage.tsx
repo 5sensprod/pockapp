@@ -295,7 +295,12 @@ function ProductDetailContent({
 
 	return (
 		<Form {...editor.form}>
-			<form onSubmit={editor.form.handleSubmit(editor.submit)}>
+			<form
+				onSubmit={editor.form.handleSubmit(
+					editor.submit,
+					editor.refusValidation,
+				)}
+			>
 				<ProductDetailHeader
 					product={product}
 					designation={editor.form.watch('designation')}

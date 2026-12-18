@@ -18,12 +18,13 @@ import { type GalleryEntry, memeGalerie } from '@/lib/queries/gallery-order'
 import { pocketbaseErrorMessage } from '@/lib/queries/pb-error'
 import type { CatalogProduct } from '@/lib/queries/site-catalog'
 import { setStockManually } from '@/lib/queries/stock-adjust'
-import { useProductPublishAutoSync } from '@/lib/sync/product-publish-auto-sync'
 import { useSyncAfterSave } from '@/lib/sync/SyncAfterSaveDialog'
+import { useProductPublishAutoSync } from '@/lib/sync/product-publish-auto-sync'
 import { usePocketBase } from '@/lib/use-pocketbase'
 
 import {
 	type ProductDetailValues,
+	messageRefusFormulaire,
 	productCreationSchema,
 	productDetailPayload,
 	productDetailSchema,
@@ -161,6 +162,12 @@ export function useProductDetailEditor(product: CatalogProductShape) {
 	// Le passage à publié part tout seul, données ET images ; toute autre
 	// transition retombe sur `syncAfterSave` ci-dessus, inchangé.
 	const publierProduit = useProductPublishAutoSync()
+
+	// La validation zod a refusé : on le DIT. `handleSubmit` sans ce second
+	// argument ne fait rien, et un champ non affiché bloquait la fiche en silence.
+	const refusValidation = (erreurs: Record<string, unknown>) => {
+		toast.error(messageRefusFormulaire(erreurs))
+	}
 
 	const submit = async (data: ProductDetailValues): Promise<boolean> => {
 		if (savingRef.current) return false
@@ -424,6 +431,8 @@ export function useProductDetailEditor(product: CatalogProductShape) {
 	}
 
 	return {
+		/** Second argument de `form.handleSubmit` : dit pourquoi on refuse. */
+		refusValidation,
 		imageRecord: createdRecord.current ?? product,
 		createdId,
 		form,
@@ -448,7 +457,7 @@ export function useProductDetailEditor(product: CatalogProductShape) {
 			let ok = false
 			await form.handleSubmit(async (data) => {
 				ok = await submit(data)
-			})()
+			}, refusValidation)()
 			return ok
 		},
 		activeSection,

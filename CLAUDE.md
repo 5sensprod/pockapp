@@ -810,6 +810,21 @@ pnpm typegen          # types TS depuis le schéma PocketBase (serveur démarré
   PocketBase : pas de doublon sur relation multiple) et
   `catalog-search-filter.test.ts`. Un mot passé brut à `search_text` ne
   trouverait plus rien : toujours par `motsDeRecherche`.
+- **Une description ne garde que sa STRUCTURE quand on la colle** (18 décembre
+  2026). Mesuré sur la base du magasin : 28 fiches nées à l'import AppPos
+  portaient les variables `--tw-…` d'un site Tailwind, recopiées par un
+  copier-coller — la MiniFuse 2 Blanc pesait 68 841 caractères pour 1 609 de
+  texte —, et les 13 qui dépassaient les 20 000 du schéma refusaient TOUTE
+  modification, sans un mot. Le collage dans `HtmlContentEditor` passe par
+  `htmlColleNettoye` (`frontend/lib/catalog/html-colle.ts`) : titres,
+  paragraphes, listes, tableaux, gras, liens sûrs ; ni style, ni classe hors
+  `wc-…`, ni image. La règle existe en **deux copies**, TS et Go
+  (`backend/catalog/descriptionhtml`, qui répare les fiches déjà en base par
+  `go run ./backend/cmd/description-nettoyer`, simulation sans `-apply`, et
+  n'écrit une fiche que si son texte visible est inchangé) : cas partagés
+  dans `html-colle.test.ts` et `nettoyer_test.go`. Un refus de validation de la
+  fiche produit s'affiche désormais (`messageRefusFormulaire`,
+  `product-detail-form.ts`) : `handleSubmit` sans second argument se taisait.
 - **Le PDF « Fournisseurs et marques »** (24 septembre 2026, bouton de la page
   `/stock/fournisseurs`) est un repère pour le vendeur : un INDEX DES MARQUES de
   A à Z — la marque est l'entrée, le fournisseur la réponse, tous cités si une

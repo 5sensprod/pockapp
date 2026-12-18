@@ -1,6 +1,8 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 
+import { htmlColleNettoye } from '@/lib/catalog/html-colle'
 import { cn } from '@/lib/utils'
 
 const htmlContentStyles =
@@ -187,11 +189,25 @@ export function HtmlContentEditor({
 					className,
 				)}
 				style={maxHeight ? { maxHeight } : undefined}
+				onPaste={(event) => {
+					// Un collage depuis un site recopie ses styles en ligne : on ne
+					// garde que la structure (`htmlColleNettoye`). Sans HTML dans le
+					// presse-papiers, le collage de texte brut se fait normalement.
+					const colle = event.clipboardData.getData('text/html')
+					if (!colle) return
+					event.preventDefault()
+					// `insertHTML` passe par l'historique du navigateur (Ctrl+Z) et
+					// déclenche `onInput`, donc la borne de longueur ci-dessous.
+					document.execCommand('insertHTML', false, htmlColleNettoye(colle))
+				}}
 				onInput={(event) => {
 					const next = event.currentTarget.innerHTML
 					if (maxLength && next.length > maxLength) {
 						event.currentTarget.innerHTML = html
 						setEmpty(!event.currentTarget.textContent?.trim())
+						toast.error(
+							`Texte trop long : ${next.length.toLocaleString('fr-FR')} caractères pour ${maxLength.toLocaleString('fr-FR')} au plus. Rien n'a été ajouté.`,
+						)
 						return
 					}
 					setEmpty(!event.currentTarget.textContent?.trim())
