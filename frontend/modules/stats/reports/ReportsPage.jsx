@@ -9,7 +9,9 @@
 // ⚠️ Ce fichier n'est ni typé ni formaté par Biome : c'est du code porté.
 
 import React, { useState } from 'react';
-import { RefreshCw, FileText } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
 
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider';
 import { useCompany } from '@/lib/queries/companies';
@@ -23,7 +25,7 @@ import ExportModal from './components/export/ExportModal';
 
 // Les nombres viennent du Go, le PDF se fabrique ici.
 import { useStatistiquesStock } from './lib/use-statistiques-stock';
-import { useExportPDF } from './lib/use-export-pdf';
+import { useExportRapport } from './lib/use-export-rapport';
 
 /**
  * Composant pour l'indicateur de chargement
@@ -65,22 +67,16 @@ const PageHeader = ({ lastUpdate, onRefresh, onExport, isExporting, hasData }) =
         </span>
       )}
 
-      <button
-        onClick={onExport}
-        disabled={isExporting || !hasData}
-        className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <FileText className="w-4 h-4" />
-        Export PDF
-      </button>
-
-      <button
-        onClick={onRefresh}
-        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-      >
-        <RefreshCw className="w-4 h-4" />
+      <Button variant="outline" onClick={onRefresh}>
+        <RefreshCw className="w-4 h-4 mr-2" />
         Actualiser
-      </button>
+      </Button>
+
+      {/* Le format (PDF ou CSV) se choisit dans la modale, avec le contenu. */}
+      <Button onClick={onExport} disabled={isExporting || !hasData}>
+        <Download className="w-4 h-4 mr-2" />
+        Exporter
+      </Button>
     </div>
   </div>
 );
@@ -105,7 +101,7 @@ const ReportsPage = () => {
   const lastUpdate = dataUpdatedAt ? new Date(dataUpdatedAt) : null;
   const refreshData = () => refetch();
 
-  const { isExporting, exportStockStatisticsToPDF } = useExportPDF(stockStats, companyId);
+  const { isExporting, exporterRapport } = useExportRapport(stockStats, companyId);
 
   // L'en-tête du PDF. AppPos écrivait « AXE Musique » et son SIRET en dur dans
   // la modale ; ici l'entreprise active les porte.
@@ -125,16 +121,16 @@ const ReportsPage = () => {
     : undefined;
 
   /**
-   * Gère l'export PDF
+   * Gère l'export (PDF ou CSV)
    */
-  const handleExportPDF = async (apiOptions) => {
+  const handleExport = async (apiOptions) => {
     try {
-      await exportStockStatisticsToPDF(apiOptions);
+      await exporterRapport(apiOptions);
 
       // Fermer la modale après succès
       setShowExportModal(false);
     } catch (error) {
-      console.error("Erreur lors de l'export PDF:", error);
+      console.error("Erreur lors de l'export:", error);
       throw error; // Relancer pour que ExportModal puisse gérer l'erreur
     }
   };
@@ -202,7 +198,7 @@ const ReportsPage = () => {
       {showExportModal && (
         <ExportModal
           onClose={handleCloseExportModal}
-          onExport={handleExportPDF}
+          onExport={handleExport}
           isExporting={isExporting}
           parCategorie={stockStats?.par_categorie}
           entreprise={infosEntreprise}

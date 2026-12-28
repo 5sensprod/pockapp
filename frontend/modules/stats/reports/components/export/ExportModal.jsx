@@ -7,8 +7,8 @@
 //    l'entreprise active, en base : ce dépôt est multi-entreprises, et un SIRET
 //    en dur sur un document comptable est un faux en puissance.
 
-import React from 'react';
-import { X, Download } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import ReportTypeSelector from './ReportTypeSelector';
 import DetailedReportOptions from './DetailedReportOptions';
 import GeneralOptions from './GeneralOptions';
@@ -49,9 +49,45 @@ const SelectionSummary = ({ exportOptions, getSelectedProductsCount }) => {
 };
 
 /**
+ * Le format du fichier (28 décembre 2026). Les options de contenu valent pour
+ * les deux ; seule la mise en page change.
+ */
+const FORMATS = [
+  { id: 'pdf', icon: FileText, title: 'PDF', description: 'À imprimer, avec les graphiques' },
+  { id: 'csv', icon: FileSpreadsheet, title: 'CSV', description: 'Pour un tableur' },
+];
+
+const FormatSelector = ({ format, onChange }) => (
+  <div>
+    <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">Format</span>
+    <div className="grid grid-cols-2 gap-4">
+      {FORMATS.map(({ id, icon: Icon, title, description }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={format === id}
+          onClick={() => onChange(id)}
+          className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all text-left ${
+            format === id
+              ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
+              : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
+          }`}
+        >
+          <Icon className={`w-5 h-5 ${format === id ? 'text-blue-600' : 'text-gray-500'}`} />
+          <span>
+            <span className="block font-medium text-gray-700 dark:text-gray-300">{title}</span>
+            <span className="block text-xs text-gray-500">{description}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
+/**
  * Composant pour les actions de la modale (footer)
  */
-const ModalActions = ({ onClose, onExport, isExporting }) => (
+const ModalActions = ({ onClose, onExport, isExporting, format }) => (
   <div className="p-6 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700 rounded-b-xl">
     <div className="flex justify-end gap-3">
       <button
@@ -74,7 +110,7 @@ const ModalActions = ({ onClose, onExport, isExporting }) => (
         ) : (
           <>
             <Download className="w-4 h-4" />
-            Exporter PDF
+            {format === 'csv' ? 'Exporter en CSV' : 'Exporter en PDF'}
           </>
         )}
       </button>
@@ -97,10 +133,12 @@ const ExportModal = ({ onClose, onExport, isExporting, parCategorie, entreprise,
     prepareApiOptions,
   } = useExportOptions();
 
+  const [format, setFormat] = useState('pdf');
+
   const { getSelectedProductsCount } = useArbreCategories(parCategorie, companyId);
 
   /**
-   * Gère l'export PDF
+   * Gère l'export, dans le format choisi
    */
   const handleExportClick = async () => {
     try {
@@ -109,11 +147,11 @@ const ExportModal = ({ onClose, onExport, isExporting, parCategorie, entreprise,
       const apiOptions = prepareApiOptions(entreprise || {});
 
       // Appeler la fonction d'export
-      await onExport(apiOptions);
+      await onExport({ ...apiOptions, format });
     } catch (error) {
       // Le hook d'export a déjà prévenu l'utilisateur (toast) : ici on évite
       // seulement que l'erreur remonte en promesse non traitée.
-      console.error('Erreur export PDF:', error);
+      console.error('Erreur export du rapport de stock:', error);
     }
   };
 
@@ -131,7 +169,7 @@ const ExportModal = ({ onClose, onExport, isExporting, parCategorie, entreprise,
         <div className="p-6 border-b border-gray-200 dark:border-gray-700">
           <div className="flex justify-between items-center">
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-              Options d'Export PDF
+              Exporter le rapport de stock
             </h2>
             <button
               onClick={onClose}
@@ -146,6 +184,8 @@ const ExportModal = ({ onClose, onExport, isExporting, parCategorie, entreprise,
 
         {/* Contenu */}
         <div className="p-6 space-y-6">
+          <FormatSelector format={format} onChange={setFormat} />
+
           {/* Sélecteur de type de rapport */}
           <ReportTypeSelector
             reportType={exportOptions.reportType}
@@ -167,7 +207,11 @@ const ExportModal = ({ onClose, onExport, isExporting, parCategorie, entreprise,
           )}
 
           {/* Options générales */}
-          <GeneralOptions exportOptions={exportOptions} setExportOptions={setExportOptions} />
+          <GeneralOptions
+            exportOptions={exportOptions}
+            setExportOptions={setExportOptions}
+            format={format}
+          />
 
           {/* Aperçu de la sélection */}
           <SelectionSummary
@@ -177,7 +221,12 @@ const ExportModal = ({ onClose, onExport, isExporting, parCategorie, entreprise,
         </div>
 
         {/* Actions (footer) */}
-        <ModalActions onClose={onClose} onExport={handleExportClick} isExporting={isExporting} />
+        <ModalActions
+          onClose={onClose}
+          onExport={handleExportClick}
+          isExporting={isExporting}
+          format={format}
+        />
       </div>
     </div>
   );

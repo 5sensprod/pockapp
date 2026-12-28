@@ -10,25 +10,8 @@
 import React, { useState, useMemo } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { TrendingUp, Package, DollarSign, BarChart3 } from 'lucide-react';
+import { COULEURS_CAMEMBERT } from '../lib/couleurs-camembert';
 import { donneesCamembert, PARTS_MAXIMUM } from '../lib/donnees-camembert';
-
-/**
- * Palette de couleurs pour le camembert
- */
-const COLORS = [
-  '#3B82F6',
-  '#10B981',
-  '#F59E0B',
-  '#EF4444',
-  '#8B5CF6',
-  '#06B6D4',
-  '#F97316',
-  '#84CC16',
-  '#EC4899',
-  '#6B7280',
-  '#14B8A6',
-  '#F43F5E',
-];
 
 /**
  * Composant de tooltip personnalisé
@@ -213,7 +196,7 @@ const StockCategoryChart = ({ categories, className = '' }) => {
               {chartData.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
-                  fill={COLORS[index % COLORS.length]}
+                  fill={COULEURS_CAMEMBERT[index % COULEURS_CAMEMBERT.length]}
                   style={{ cursor: 'default' }}
                 />
               ))}

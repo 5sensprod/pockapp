@@ -11,6 +11,7 @@
 //
 // Cet écran n'effectue AUCUN calcul. Tout vient de /api/reports/journal.
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { PeriodFilterCard } from '@/components/PeriodFilterCard'
 import { TableauVendeurs } from '@/components/reports/TableauVendeurs'
 import { Badge } from '@/components/ui/badge'
@@ -31,6 +32,7 @@ import {
 import { AlertCircle, ChevronDown, ChevronRight, Lock } from 'lucide-react'
 import { useState } from 'react'
 
+import { tableauxJournalVentes } from './tableaux-stats'
 import { type JournalJour, useJournalDesVentes } from './useJournalDesVentes'
 
 const euros = (montant: number) =>
@@ -83,11 +85,22 @@ export function JournalDesVentesPage() {
 
 	return (
 		<div className='container mx-auto px-6 py-8 space-y-6'>
-			<div>
-				<h1 className='text-3xl font-bold mb-1'>Journal des ventes</h1>
-				<p className='text-muted-foreground'>
-					Ce qui est entré en caisse, jour par jour — clôturé ou non.
-				</p>
+			<div className='flex flex-wrap items-start justify-between gap-4'>
+				<div>
+					<h1 className='text-3xl font-bold mb-1'>Journal des ventes</h1>
+					<p className='text-muted-foreground'>
+						Ce qui est entré en caisse, jour par jour — clôturé ou non.
+					</p>
+				</div>
+				<BoutonExport
+					disabled={jours.length === 0}
+					construire={() => ({
+						fichier: 'journal-des-ventes',
+						titre: 'Journal des ventes',
+						periode: { du, au },
+						tableaux: data ? tableauxJournalVentes(data) : [],
+					})}
+				/>
 			</div>
 
 			<PeriodFilterCard

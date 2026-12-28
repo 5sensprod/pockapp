@@ -16,6 +16,7 @@
 // l'inventaire se raccordent en dernier ; jusque-là les deux bases peuvent
 // diverger, et c'est accepté.
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -92,6 +93,7 @@ import {
 } from 'react'
 import { toast } from 'sonner'
 import { EVENEMENT_CATALOGUE_EN_ALERTE } from './lib/alertes-stock'
+import { tableauxProduits } from './lib/tableau-produits'
 
 import { useEtatPersistant } from '@/lib/hooks/useEtatPersistant'
 
@@ -1307,6 +1309,24 @@ export function ProductsPage() {
 					    le cadre à hauteur fixe lui donne un pied de tableau visible,
 					    et elle y gagne les numéros de page. Voir `PaginationBar`. */}
 
+					<BoutonExport
+						className='shrink-0'
+						disabled={products.isLoading || !products.data?.totalItems}
+						construire={async () => ({
+							fichier: 'produits',
+							titre: 'Produits',
+							filtres: [
+								debounced && `Recherche : ${debounced}`,
+								status === 'published' && 'Publiés',
+								status === 'draft' && 'Non publiés',
+								...activeFilterTags.map((tag) => tag.label),
+							],
+							tableaux: tableauxProduits(
+								await fetchAllCatalogProducts(pb, catalogQuery),
+								{ brandById, supplierById, categoryById },
+							),
+						})}
+					/>
 					<Button className='shrink-0' onClick={openCreate}>
 						<Plus className='mr-2 h-4 w-4' />
 						Nouveau produit

@@ -1,5 +1,6 @@
 // frontend/modules/cash/TicketsPage.tsx
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { DocumentSearchInput } from '@/components/DocumentSearchInput'
 import { PeriodFilterCard } from '@/components/PeriodFilterCard'
 import { EmptyState } from '@/components/module-ui'
@@ -31,15 +32,17 @@ import {
 } from '@/lib/hooks/usePeriodFilter'
 import { loadPosPrinterSettings } from '@/lib/pos/printerSettings'
 import { useReprintTicket } from '@/lib/pos/useReprintTicket'
-import { useInvoices } from '@/lib/queries/invoices'
+import { fetchAllInvoices, useInvoices } from '@/lib/queries/invoices'
 import { usePaymentMethods } from '@/lib/queries/payment-methods'
 import type { InvoiceResponse } from '@/lib/types/invoice.types'
+import { usePocketBase } from '@/lib/use-pocketbase'
 import { RefundTicketDialog } from '@/modules/common/RefundTicketDialog'
 import {
 	StockReclassificationDialog,
 	type StockReclassificationItem,
 } from '@/modules/common/StockReclassificationDialog'
 import { resolvePaymentMethodLabel } from '@/modules/connect/utils/formatters'
+import { tableauxTickets } from '@/modules/connect/utils/tableaux-connect'
 import { useNavigate } from '@tanstack/react-router'
 import {
 	ChevronLeft,
@@ -126,6 +129,7 @@ const PER_PAGE = 30
 export function TicketsPage() {
 	const navigate = useNavigate()
 	const { activeCompanyId } = useActiveCompany()
+	const pb = usePocketBase()
 	const { paymentMethods = [] } = usePaymentMethods(activeCompanyId)
 
 	const [search, setSearch] = useState('')
@@ -152,12 +156,15 @@ export function TicketsPage() {
 		? `is_pos_ticket = true && (${documentSearchFilter})`
 		: 'is_pos_ticket = true'
 
-	const { data: invoicesData, isLoading } = useInvoices({
+	const filtresListe = {
 		companyId: activeCompanyId ?? undefined,
 		filter: searchFilter,
 		sort: '-created',
 		dateFrom: dateRange.from,
 		dateTo: dateRange.to,
+	}
+	const { data: invoicesData, isLoading } = useInvoices({
+		...filtresListe,
 		page,
 		perPage: PER_PAGE,
 	})
@@ -192,6 +199,29 @@ export function TicketsPage() {
 	// Droite : compteur + pagination (avant le badge session)
 	const headerRight = (
 		<div className='flex items-center gap-3'>
+			<BoutonExport
+				size='sm'
+				disabled={isLoading || totalItems === 0}
+				construire={async () => ({
+					fichier: 'tickets',
+					titre: 'Tickets de caisse',
+					periode: {
+						du: dateRange.from,
+						au: dateRange.to,
+					},
+					filtres: [debouncedSearch && `Recherche : ${debouncedSearch}`],
+					tableaux: tableauxTickets(
+						await fetchAllInvoices(pb, filtresListe),
+						(ticket) =>
+							resolvePaymentMethodLabel(
+								ticket.payment_method,
+								(ticket as { payment_method_label?: string })
+									.payment_method_label,
+								paymentMethods,
+							).replace(/^-$/, ''),
+					),
+				})}
+			/>
 			{/* Compteur */}
 			<div className='hidden md:flex flex-col items-end leading-none'>
 				<span className='text-xs font-semibold text-foreground'>

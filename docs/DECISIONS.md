@@ -10,6 +10,38 @@ pourquoi, ce qui pourrait la remettre en cause.
 
 ---
 
+## Les listes s'exportent en CSV et en PDF, par un seul bouton — 2026-12-28
+
+**Décision.** Un seul bouton « Exporter » (`frontend/components/BoutonExport.tsx`),
+deux formats : le PDF s'imprime, le CSV s'ouvre dans un tableur. Les PDF du stock
+et des visites du site portent leurs graphiques. L'export contient toutes les
+lignes des filtres en cours et n'additionne rien.
+
+**Écarté — Excel (`.xlsx`).** Écrit puis retiré le même jour, avant toute mise en
+service : le propriétaire ne veut que CSV et PDF. Ce qu'on y perd : en ouvrant un
+CSV d'un double-clic, Excel retire les zéros de tête d'un code-barres ou d'un
+téléphone. Le fichier, lui, les porte.
+
+**Écarté — `@react-pdf/renderer` pour les listes.** Mesuré : 13 s pour 3000
+lignes. `jspdf`, déjà dans les dépendances, les écrit directement. Le premier
+reste l'outil des documents composés.
+
+**Écarté — une capture des graphiques de l'écran.** Floue à l'impression, et
+dépendante du thème et de la taille de la fenêtre : ils sont redessinés en
+vectoriel, avec les mêmes couleurs.
+
+**Écarté — un total sous les factures.** Un dossier acompte / solde produit
+trois documents pour un seul encaissement. Le chiffre d'affaires se lit dans le
+journal des ventes et dans le Z.
+
+**Écarté — les cartes cadeaux.** Une liste de codes actifs est une liste de
+moyens de paiement.
+
+**Ce qui la remettrait en cause.** Un import attendu par un logiciel comptable,
+qui imposerait son propre format.
+
+---
+
 ## Les routes d'administration s'en remettent à la session vérifiée ; plus aucune clé ne descend dans le renderer — 2026-10-06
 
 **Décision.** Aucune route Go ne relit un jeton à la main : l'identité est celle

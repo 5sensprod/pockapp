@@ -1,6 +1,7 @@
 // frontend/modules/connect/components/QuotesPage.tsx
 // Page de gestion des devis — pagination serveur + debounce + recherche client
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { DocumentSearchInput } from '@/components/DocumentSearchInput'
 import { PeriodFilterCard } from '@/components/PeriodFilterCard'
 import {
@@ -37,6 +38,7 @@ import {
 	usePeriodFilter,
 } from '@/lib/hooks/usePeriodFilter'
 import {
+	fetchAllQuotes,
 	useConvertQuoteToInvoice,
 	useDeleteQuote,
 	useQuotes,
@@ -56,6 +58,8 @@ import { SendQuoteEmailDialog } from '../../dialogs/SendQuoteEmailDialog'
 import { QuotesTable } from '../../features/quotes/QuotesTable'
 import { QuotePdfDocument } from '../../pdf/QuotePdf'
 import { formatCurrency } from '../../utils/formatters'
+import { getQuoteStatus } from '../../utils/statusConfig'
+import { tableauxDevis } from '../../utils/tableaux-connect'
 
 const PER_PAGE = 20
 
@@ -101,12 +105,15 @@ export function QuotesPage() {
 	)
 
 	// Query avec pagination serveur
-	const { data: quotesData, isLoading } = useQuotes({
+	const filtresListe = {
 		companyId: activeCompanyId ?? undefined,
 		status: statusFilter !== 'all' ? statusFilter : undefined,
 		filter: searchFilter,
 		dateFrom: dateRange.from,
 		dateTo: dateRange.to,
+	}
+	const { data: quotesData, isLoading } = useQuotes({
+		...filtresListe,
 		page,
 		perPage: PER_PAGE,
 	})
@@ -237,10 +244,29 @@ export function QuotesPage() {
 						Gérez vos devis et convertissez-les en factures
 					</p>
 				</div>
-				<Button onClick={() => navigate({ to: '/connect/quotes/new' })}>
-					<Plus className='h-4 w-4 mr-2' />
-					Nouveau devis
-				</Button>
+				<div className='flex items-center gap-2'>
+					<BoutonExport
+						disabled={isLoading || !quotesData?.totalItems}
+						construire={async () => ({
+							fichier: 'devis',
+							titre: 'Devis',
+							periode: {
+								du: dateRange.from,
+								au: dateRange.to,
+							},
+							filtres: [
+								debouncedSearch && `Recherche : ${debouncedSearch}`,
+								statusFilter !== 'all' &&
+									`Statut : ${getQuoteStatus(statusFilter).label}`,
+							],
+							tableaux: tableauxDevis(await fetchAllQuotes(pb, filtresListe)),
+						})}
+					/>
+					<Button onClick={() => navigate({ to: '/connect/quotes/new' })}>
+						<Plus className='h-4 w-4 mr-2' />
+						Nouveau devis
+					</Button>
+				</div>
 			</div>
 
 			<PeriodFilterCard

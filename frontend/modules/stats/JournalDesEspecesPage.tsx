@@ -12,9 +12,9 @@
 //
 // Cet écran n'effectue AUCUN calcul. Tout vient de /api/reports/journal-especes.
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { PeriodFilterCard } from '@/components/PeriodFilterCard'
 import { Badge } from '@/components/ui/badge'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
 	Card,
 	CardContent,
@@ -22,6 +22,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider'
@@ -33,6 +34,7 @@ import {
 import { AlertCircle, ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
+import { tableauxJournalEspeces } from './tableaux-stats'
 import {
 	type JourneeEspeces,
 	type MouvementEspeces,
@@ -106,11 +108,29 @@ export function JournalDesEspecesPage() {
 
 	return (
 		<div className='container mx-auto px-6 py-8 space-y-6'>
-			<div>
-				<h1 className='text-3xl font-bold mb-1'>Journal des espèces</h1>
-				<p className='text-muted-foreground'>
-					Ce qui est entré et sorti du tiroir, jour par jour.
-				</p>
+			<div className='flex flex-wrap items-start justify-between gap-4'>
+				<div>
+					<h1 className='text-3xl font-bold mb-1'>Journal des espèces</h1>
+					<p className='text-muted-foreground'>
+						Ce qui est entré et sorti du tiroir, jour par jour.
+					</p>
+				</div>
+				<BoutonExport
+					disabled={jours.length === 0}
+					construire={() => ({
+						fichier: 'journal-des-especes',
+						titre: 'Journal des espèces',
+						periode: { du, au },
+						filtres: [
+							sortiesSeules && 'Seulement les journées avec une sortie',
+						],
+						tableaux: tableauxJournalEspeces(
+							jours,
+							libelleTypeMouvement,
+							sortiesSeules ? undefined : totaux,
+						),
+					})}
+				/>
 			</div>
 
 			<PeriodFilterCard

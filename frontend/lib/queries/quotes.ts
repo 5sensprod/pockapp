@@ -27,38 +27,45 @@ export const quoteKeys = {
 	detail: (id: string) => [...quoteKeys.details(), id] as const,
 }
 
+function filtreQuotes(options: QuotesListOptions) {
+	const { companyId, customerId, status, filter, dateFrom, dateTo } = options
+	const filters: string[] = []
+
+	if (companyId) filters.push(`owner_company = "${companyId}"`)
+	if (customerId) filters.push(`customer = "${customerId}"`)
+	if (status) filters.push(`status = "${status}"`)
+	if (dateFrom) filters.push(`date >= "${dateFrom}"`)
+	if (dateTo) filters.push(`date <= "${dateTo} 23:59:59"`)
+	if (filter) filters.push(filter)
+
+	return filters.length ? filters.join(' && ') : undefined
+}
+
+/** TOUS les devis du filtre, pour l'export — le même filtre que la
+ *  liste, écrit une seule fois. */
+export async function fetchAllQuotes(
+	pb: ReturnType<typeof usePocketBase>,
+	options: QuotesListOptions,
+): Promise<QuoteResponse[]> {
+	return (await pb.collection('quotes').getFullList({
+		batch: 500,
+		sort: `${options.sort || '-created'},id`,
+		filter: filtreQuotes(options),
+		expand: 'customer,generated_invoice_id,issued_by',
+	})) as unknown as QuoteResponse[]
+}
+
 // 📋 Liste des devis
 export function useQuotes(options: QuotesListOptions = {}) {
 	const pb = usePocketBase()
-	const {
-		companyId,
-		customerId,
-		status,
-		filter,
-		sort,
-		page = 1,
-		perPage = 50,
-		dateFrom,
-		dateTo,
-	} = options
+	const { companyId, sort, page = 1, perPage = 50 } = options
 
 	return useQuery({
 		queryKey: quoteKeys.list(options),
 		queryFn: async () => {
-			const filters: string[] = []
-
-			if (companyId) filters.push(`owner_company = "${companyId}"`)
-			if (customerId) filters.push(`customer = "${customerId}"`)
-			if (status) filters.push(`status = "${status}"`)
-			if (dateFrom) filters.push(`date >= "${dateFrom}"`)
-			if (dateTo) filters.push(`date <= "${dateTo} 23:59:59"`)
-			if (filter) filters.push(filter)
-
-			const finalFilter = filters.length ? filters.join(' && ') : undefined
-
 			const result = await pb.collection('quotes').getList(page, perPage, {
 				sort: sort || '-created',
-				filter: finalFilter,
+				filter: filtreQuotes(options),
 				expand: 'customer,generated_invoice_id,issued_by',
 			})
 

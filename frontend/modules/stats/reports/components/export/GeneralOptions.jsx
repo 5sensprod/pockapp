@@ -24,7 +24,7 @@ const CheckboxOption = ({ id, checked, onChange, label, description }) => (
 /**
  * Composant principal pour les options générales
  */
-const GeneralOptions = ({ exportOptions, setExportOptions }) => {
+const GeneralOptions = ({ exportOptions, setExportOptions, format }) => {
   /**
    * Met à jour une option booléenne
    */
@@ -48,17 +48,17 @@ const GeneralOptions = ({ exportOptions, setExportOptions }) => {
           checked={exportOptions.includeCompanyInfo}
           onChange={(e) => updateBooleanOption('includeCompanyInfo', e.target.checked)}
           label="Inclure les informations de l'entreprise"
-          description="Affiche le nom, l'adresse et le SIRET de l'entreprise dans l'en-tête du rapport"
+          description="Affiche le nom, l'adresse et le SIRET de l'entreprise en tête du rapport"
         />
 
-        {/* Graphiques pour rapport de synthèse */}
-        {exportOptions.reportType === 'summary' && (
+        {/* Les camemberts — un CSV n'en porte pas */}
+        {format === 'pdf' && (
           <CheckboxOption
             id="includeCharts"
             checked={exportOptions.includeCharts}
             onChange={(e) => updateBooleanOption('includeCharts', e.target.checked)}
-            label="Inclure les métriques graphiques"
-            description="Ajoute des visualisations graphiques des données dans le rapport de synthèse"
+            label="Inclure les graphiques"
+            description="Les camemberts par catégorie : valeur, nombre de produits et marge"
           />
         )}
       </div>

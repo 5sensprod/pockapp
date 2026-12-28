@@ -40,6 +40,26 @@ export interface CustomersListResult {
 	items: CustomersResponse[]
 }
 
+function filtreListeClients(companyId?: string, filter?: string) {
+	const filters: string[] = []
+	if (companyId) filters.push(`owner_company = "${companyId}"`)
+	if (filter) filters.push(filter)
+	return filters.length > 0 ? filters.join(' && ') : undefined
+}
+
+/** TOUS les clients du filtre, pour l'export — le même filtre que la
+ *  liste, écrit une seule fois. */
+export async function fetchAllCustomers(
+	pb: any,
+	options: Pick<CustomersListOptions, 'companyId' | 'filter'>,
+): Promise<CustomersResponse[]> {
+	return await pb.collection('customers').getFullList({
+		batch: 500,
+		sort: 'name,id',
+		filter: filtreListeClients(options.companyId, options.filter),
+	})
+}
+
 // 📋 Liste tous les clients
 export function useCustomers(options: CustomersListOptions = {}) {
 	const pb = usePocketBase() as any
@@ -55,22 +75,10 @@ export function useCustomers(options: CustomersListOptions = {}) {
 	return useQuery<CustomersListResult>({
 		queryKey: ['customers', companyId, filter, sort, page, perPage],
 		queryFn: async () => {
-			const filters: string[] = []
-
-			if (companyId) {
-				filters.push(`owner_company = "${companyId}"`)
-			}
-
-			if (filter) {
-				filters.push(filter)
-			}
-
-			const finalFilter = filters.length > 0 ? filters.join(' && ') : undefined
-
 			const result = await pb.collection('customers').getList(page, perPage, {
 				sort: sort || '-created',
 				expand: '',
-				filter: finalFilter,
+				filter: filtreListeClients(companyId, filter),
 				...otherOptions,
 			})
 

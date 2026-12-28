@@ -837,6 +837,25 @@ pnpm typegen          # types TS depuis le schéma PocketBase (serveur démarré
   le garde. La liaison marque ↔ fournisseur n'est portée que par
   `suppliers.brands`. Gardiens : `suppliers-directory.test.ts` et
   `SuppliersDirectoryPDF.test.tsx` (rendu réel sur 287 marques).
+- **Une liste s'exporte par `BoutonExport` — un seul bouton, CSV ou PDF —, et
+  par lui seul** (28 décembre 2026) : produits, fournisseurs, clients, factures
+  et avoirs, devis, bons de commande, tickets, journaux des ventes et des
+  espèces, visites du site. Les rapports de stock offrent les deux mêmes formats
+  dans leur modale. **Pas d'Excel** (décision du propriétaire). Un écran décrit
+  ses colonnes une fois (`frontend/lib/export/tableau.ts`) ; celles sans largeur
+  `pdf` ne sont que dans le CSV. Tout est fabriqué sur le poste, rien ne part sur
+  le réseau. **L'export relit TOUTES les lignes du filtre** (`fetchAllInvoices`,
+  `fetchAllQuotes`, `fetchAllOrders`, `fetchAllCustomers`,
+  `fetchAllCatalogProducts`), jamais la page affichée, par la même fonction de
+  filtre que la liste. **Aucun total n'est calculé** : un `pied` vient du serveur,
+  et les factures n'en ont pas — acomptes, soldes et avoirs ne se somment pas. Le
+  PDF de liste est dessiné avec `jspdf` (`liste-pdf.ts`) : `@react-pdf/renderer`
+  mettait 13 s pour 3000 lignes. Les **graphiques** des PDF (camemberts du stock,
+  courbe et barres des visites) sont vectoriels, dans `graphiques-pdf.tsx` ; les
+  couleurs du camembert sont partagées avec l'écran (`couleurs-camembert.ts`).
+  Les cartes cadeaux ne s'exportent PAS : leur code vaut de l'argent. Gardiens :
+  `frontend/lib/export/export.test.ts`, `tableaux-stock.test.ts` et
+  `modules/stats/pdf/pdf-graphiques.test.tsx`.
 - **Les décomptes du catalogue se calculent côté serveur** (25 août 2026) :
   `GET /api/catalog/counts` (`backend/routes/catalog_counts_routes.go`) rend,
   par marque et par catégorie, ce que trois écrans du module `stock`

@@ -2,7 +2,8 @@
 
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider'
 import { useDebounce } from '@/lib/hooks/useDebounce'
-import { useCustomers } from '@/lib/queries/customers'
+import { fetchAllCustomers, useCustomers } from '@/lib/queries/customers'
+import { usePocketBase } from '@/lib/use-pocketbase'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { Customer } from './features/customers/CustomerDialog'
@@ -17,6 +18,7 @@ const PER_PAGE = 20
 export function useConnectModule() {
 	const { activeCompanyId } = useActiveCompany()
 	const navigate = useNavigate()
+	const pb = usePocketBase()
 
 	const [searchTerm, setSearchTerm] = useState('')
 	const [filtres, setFiltresState] = useState(FILTRES_PAR_DEFAUT)
@@ -24,13 +26,14 @@ export function useConnectModule() {
 
 	const debouncedSearch = useDebounce(searchTerm, 400)
 
+	const filter = filtreClients({ recherche: debouncedSearch, ...filtres })
 	const {
 		data: customersData,
 		isLoading,
 		refetch,
 	} = useCustomers({
 		companyId: activeCompanyId ?? undefined,
-		filter: filtreClients({ recherche: debouncedSearch, ...filtres }),
+		filter,
 		page,
 		perPage: PER_PAGE,
 	})
@@ -85,6 +88,12 @@ export function useConnectModule() {
 		perPage: PER_PAGE,
 		totalItems: customersData?.totalItems ?? 0,
 		totalPages: customersData?.totalPages ?? 1,
+		/** Tous les clients du filtre en cours, pas la page affichée. */
+		chargerTous: () =>
+			fetchAllCustomers(pb, {
+				companyId: activeCompanyId ?? undefined,
+				filter,
+			}),
 		handleNewCustomer: () => navigate({ to: '/connect/customers/new' }),
 		handleEditCustomer: (customer: Customer) =>
 			navigate({

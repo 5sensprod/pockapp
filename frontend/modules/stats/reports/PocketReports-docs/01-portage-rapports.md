@@ -110,7 +110,7 @@ raison.
 | Attache d'origine | Ce qui a été fait |
 |---|---|
 | `useStockStatistics` (REST AppServe + WebSocket) | `lib/use-statistiques-stock.ts` — TanStack Query sur la route Go, `staleTime` de 5 min. La fraîcheur vient du **temps réel PocketBase** : `stock-statistics` est ajoutée à `invalidateCatalog` ET à `COLLECTIONS_SURVEILLEES` (`products` et `categories`) |
-| `useAdvancedPDFExport` (PDF rendu par le serveur) | `lib/use-export-pdf.tsx` + `pdf/StockReportPDF.tsx` — `@react-pdf/renderer`, comme le Z |
+| `useAdvancedPDFExport` (PDF rendu par le serveur) | `lib/use-export-rapport.tsx` + `pdf/StockReportPDF.tsx` — `@react-pdf/renderer`, comme le Z |
 | `useReportsStore` (zustand : 2999 produits, 463 catégories, remontée d'arbre, sommes) | **Supprimé.** Le calcul est en Go. Ne reste que `lib/donnees-camembert.js`, repris de `calculateAllChartData` : pourcentages, libellés, douze plus grosses parts — **de la mise en forme, pas de l'agrégation** |
 | `useCategoryTree` (comptage du stock par catégorie dans le navigateur) | `lib/use-arbre-categories.ts` + `lib/arbre-export.ts`, sur `par_categorie` |
 | SIRET et adresse **écrits en dur** dans `ExportModal.jsx` | L'**entreprise active**, lue en base (`useCompany`). Le dépôt est multi-entreprises, et un SIRET en dur sur un document comptable est un faux en puissance |
@@ -139,6 +139,8 @@ Tout vit sous `frontend/modules/stats/reports/`. La page est `/stats/rapports`
 | La synthèse du bas | `components/ReportSummary.jsx` |
 | Les options d'export | `components/export/` et `hooks/useExportOptions.js` |
 | La mise en page du PDF | `pdf/StockReportPDF.tsx` |
+| Les tableaux du CSV (28 décembre 2026) | `lib/tableaux-stock.ts` — mêmes réponses Go que le PDF, aucun calcul |
+| Les camemberts du PDF (28 décembre 2026) | `frontend/lib/export/graphiques-pdf.tsx`, couleurs partagées avec l'écran dans `lib/couleurs-camembert.ts` |
 | **Un nombre qui s'affiche** | `backend/routes/stock_statistics_routes.go` ou `…_detail_routes.go` — **jamais un composant** |
 
 **Deux pièges déjà payés :**

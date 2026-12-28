@@ -1,5 +1,6 @@
 // frontend/modules/connect/pages/orders/OrdersPage.tsx
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { DocumentSearchInput } from '@/components/DocumentSearchInput'
 import { PeriodFilterCard } from '@/components/PeriodFilterCard'
 import { ModulePageShell } from '@/components/module-ui/ModulePageShell'
@@ -26,14 +27,16 @@ import {
 	PERIOD_PREFERENCE_KEYS,
 	usePeriodFilter,
 } from '@/lib/hooks/usePeriodFilter'
-import { useOrders } from '@/lib/queries/orders'
+import { fetchAllOrders, useOrders } from '@/lib/queries/orders'
 import type { OrderStatus } from '@/lib/queries/orders'
+import { usePocketBase } from '@/lib/use-pocketbase'
 import { useNavigate } from '@tanstack/react-router'
 import { ClipboardList, FilePen, Loader2, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { OrderStatusBadge } from '../../components/orders/OrderStatusBadge'
 import { manifest } from '../../manifest'
 import { ORDER_STATUS_LABELS } from '../../types/order'
+import { tableauxCommandes } from '../../utils/tableaux-connect'
 
 const ALL_STATUSES = Object.entries(ORDER_STATUS_LABELS) as [
 	OrderStatus,
@@ -55,6 +58,7 @@ const formatDate = (iso: string) =>
 export function OrdersPage() {
 	const navigate = useNavigate()
 	const { activeCompanyId } = useActiveCompany()
+	const pb = usePocketBase()
 	const [search, setSearch] = useState('')
 	const debouncedSearch = useDebounce(search, 400)
 	const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all')
@@ -65,13 +69,14 @@ export function OrdersPage() {
 		textFields: ['number', 'customer_name', 'notes', 'items'],
 	})
 
-	const { data, isLoading } = useOrders({
+	const filtresListe = {
 		companyId: activeCompanyId ?? undefined,
 		status: statusFilter === 'all' ? undefined : statusFilter,
 		filter: searchFilter,
 		dateFrom: dateRange.from,
 		dateTo: dateRange.to,
-	})
+	}
+	const { data, isLoading } = useOrders(filtresListe)
 
 	const orders = data?.items ?? []
 
@@ -79,13 +84,35 @@ export function OrdersPage() {
 		<ModulePageShell
 			manifest={manifest}
 			actions={
-				<Button
-					size='sm'
-					onClick={() => navigate({ to: '/connect/orders/new' })}
-				>
-					<Plus className='h-4 w-4 mr-1.5' />
-					Nouveau bon
-				</Button>
+				<div className='flex items-center gap-2'>
+					<BoutonExport
+						size='sm'
+						disabled={isLoading || orders.length === 0}
+						construire={async () => ({
+							fichier: 'bons-de-commande',
+							titre: 'Bons de commande',
+							periode: {
+								du: dateRange.from,
+								au: dateRange.to,
+							},
+							filtres: [
+								debouncedSearch && `Recherche : ${debouncedSearch}`,
+								statusFilter !== 'all' &&
+									`Statut : ${ORDER_STATUS_LABELS[statusFilter]}`,
+							],
+							tableaux: tableauxCommandes(
+								await fetchAllOrders(pb, filtresListe),
+							),
+						})}
+					/>
+					<Button
+						size='sm'
+						onClick={() => navigate({ to: '/connect/orders/new' })}
+					>
+						<Plus className='h-4 w-4 mr-1.5' />
+						Nouveau bon
+					</Button>
+				</div>
 			}
 		>
 			<div className='space-y-4'>

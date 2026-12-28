@@ -278,8 +278,11 @@ type InvoicesListOptionsWithPeriod = InvoicesListOptions & {
 	dateTo?: string // "YYYY-MM-DD"
 }
 
-export function useInvoices(options: InvoicesListOptionsWithPeriod = {}) {
-	const pb = usePocketBase()
+const EXPAND_LISTE_FACTURES = 'customer,original_invoice_id,sold_by,session'
+
+/** Le filtre de la liste, partagé avec l'export : deux écritures
+ *  finiraient par exporter autre chose que ce qui est à l'écran. */
+function filtreFactures(options: InvoicesListOptionsWithPeriod) {
 	const {
 		companyId,
 		customerId,
@@ -288,54 +291,69 @@ export function useInvoices(options: InvoicesListOptionsWithPeriod = {}) {
 		fiscalYear,
 		isPaid,
 		filter,
-		sort,
-		page = 1,
-		perPage = 50,
 		dateFrom,
 		dateTo,
 	} = options
+	const filters: string[] = []
+
+	if (companyId) {
+		filters.push(`owner_company = "${companyId}"`)
+	}
+	if (customerId) {
+		filters.push(`customer = "${customerId}"`)
+	}
+	if (status) {
+		filters.push(`status = "${status}"`)
+	}
+	if (invoiceType) {
+		filters.push(`invoice_type = "${invoiceType}"`)
+	}
+	if (fiscalYear) {
+		filters.push(`fiscal_year = ${fiscalYear}`)
+	}
+	if (isPaid !== undefined) {
+		filters.push(`is_paid = ${isPaid}`)
+	}
+	if (dateFrom) {
+		filters.push(`date >= "${dateFrom}"`)
+	}
+	if (dateTo) {
+		filters.push(`date <= "${dateTo} 23:59:59"`)
+	}
+	if (filter) {
+		// Parenthèses obligatoires pour que le || interne
+		// ne court-circuite pas les filtres owner_company etc.
+		filters.push(`(${filter})`)
+	}
+
+	return filters.length ? filters.join(' && ') : undefined
+}
+
+/** TOUTES les factures du filtre, pour l'export. `id` départage les ex æquo :
+ *  sans lui, une ligne pourrait changer de lot entre deux lectures. */
+export async function fetchAllInvoices(
+	pb: ReturnType<typeof usePocketBase>,
+	options: InvoicesListOptionsWithPeriod,
+): Promise<InvoiceResponse[]> {
+	return (await pb.collection('invoices').getFullList({
+		batch: 500,
+		sort: `${options.sort || '-sequence_number'},id`,
+		expand: EXPAND_LISTE_FACTURES,
+		filter: filtreFactures(options),
+	})) as unknown as InvoiceResponse[]
+}
+
+export function useInvoices(options: InvoicesListOptionsWithPeriod = {}) {
+	const pb = usePocketBase()
+	const { companyId, sort, page = 1, perPage = 50 } = options
 
 	return useQuery({
 		queryKey: invoiceKeys.list(options),
 		queryFn: async () => {
-			const filters: string[] = []
-
-			if (companyId) {
-				filters.push(`owner_company = "${companyId}"`)
-			}
-			if (customerId) {
-				filters.push(`customer = "${customerId}"`)
-			}
-			if (status) {
-				filters.push(`status = "${status}"`)
-			}
-			if (invoiceType) {
-				filters.push(`invoice_type = "${invoiceType}"`)
-			}
-			if (fiscalYear) {
-				filters.push(`fiscal_year = ${fiscalYear}`)
-			}
-			if (isPaid !== undefined) {
-				filters.push(`is_paid = ${isPaid}`)
-			}
-			if (dateFrom) {
-				filters.push(`date >= "${dateFrom}"`)
-			}
-			if (dateTo) {
-				filters.push(`date <= "${dateTo} 23:59:59"`)
-			}
-			if (filter) {
-				// Parenthèses obligatoires pour que le || interne
-				// ne court-circuite pas les filtres owner_company etc.
-				filters.push(`(${filter})`)
-			}
-
-			const finalFilter = filters.length ? filters.join(' && ') : undefined
-
 			const result = await pb.collection('invoices').getList(page, perPage, {
 				sort: sort || '-sequence_number',
-				expand: 'customer,original_invoice_id,sold_by,session',
-				filter: finalFilter,
+				expand: EXPAND_LISTE_FACTURES,
+				filter: filtreFactures(options),
 			})
 
 			return result as unknown as {

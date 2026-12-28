@@ -1,3 +1,4 @@
+import { BoutonExport } from '@/components/BoutonExport'
 import { Button } from '@/components/ui/button'
 import {
 	Dialog,
@@ -14,25 +15,16 @@ import {
 	TableHeader as UiTableHeader,
 	TableRow as UiTableRow,
 } from '@/components/ui/table'
-import {
-	Building2,
-	FileDown,
-	Loader2,
-	Mail,
-	Pencil,
-	Phone,
-	Plus,
-	Trash2,
-} from 'lucide-react'
+import { Building2, Mail, Pencil, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { useActiveCompany } from '@/lib/ActiveCompanyProvider'
 import { useBrands } from '@/lib/queries/brands'
-import { useCompany } from '@/lib/queries/companies'
 import type { CatalogSupplierShape } from '@/lib/queries/catalog-shapes'
 import { useDeleteSupplier, useSuppliers } from '@/lib/queries/suppliers'
 import { toast } from 'sonner'
-import { useExportSuppliersPdf } from '../lib/use-export-suppliers-pdf'
+import { construireRepertoire } from '../lib/suppliers-directory'
+import { tableauxFournisseurs } from '../lib/tableau-fournisseurs'
 import { SupplierDialog } from './SupplierDialog'
 
 export function SupplierList() {
@@ -46,10 +38,6 @@ export function SupplierList() {
 		companyId: activeCompanyId ?? undefined,
 	})
 	const deleteSupplier = useDeleteSupplier()
-	// Le repère à imprimer : qui fournit quelles marques (PDF fait sur le poste).
-	const { data: company } = useCompany(activeCompanyId ?? undefined)
-	const { exporter: exporterPdf, enCours: exportEnCours } =
-		useExportSuppliersPdf()
 
 	const [dialogOpen, setDialogOpen] = useState(false)
 	const [editSupplier, setEditSupplier] = useState<CatalogSupplierShape | null>(
@@ -121,20 +109,31 @@ export function SupplierList() {
 					{/* Un repère à garder sous la main : l'index des marques (chez qui
 					    commander) et la fiche de chaque fournisseur. Sans coordonnées
 					    bancaires. */}
-					<Button
-						variant='outline'
-						disabled={exportEnCours || !suppliers?.length}
-						onClick={() =>
-							exporterPdf(suppliers ?? [], brands ?? [], company?.name)
-						}
-					>
-						{exportEnCours ? (
-							<Loader2 className='h-4 w-4 mr-2 animate-spin' />
-						) : (
-							<FileDown className='h-4 w-4 mr-2' />
-						)}
-						Exporter en PDF
-					</Button>
+					<BoutonExport
+						disabled={!suppliers?.length || !brands}
+						construire={() => {
+							const repertoire = construireRepertoire(
+								suppliers ?? [],
+								brands ?? [],
+							)
+							return {
+								fichier: 'fournisseurs-et-marques',
+								titre: 'Fournisseurs et marques',
+								tableaux: tableauxFournisseurs(repertoire),
+								documentPdf: async (entreprise) => {
+									const { SuppliersDirectoryPDF } = await import(
+										'./pdf/SuppliersDirectoryPDF'
+									)
+									return (
+										<SuppliersDirectoryPDF
+											repertoire={repertoire}
+											entreprise={entreprise}
+										/>
+									)
+								},
+							}
+						}}
+					/>
 					<Button onClick={handleAdd}>
 						<Plus className='h-4 w-4 mr-2' />
 						Nouveau fournisseur

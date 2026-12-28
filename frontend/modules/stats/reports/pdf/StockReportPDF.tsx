@@ -16,6 +16,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Camembert, COULEUR_RESTE, Pastille } from '@/lib/export/graphiques-pdf'
+
+import { COULEURS_CAMEMBERT } from '../lib/couleurs-camembert'
+import { type PartCamembert, donneesCamembert } from '../lib/donnees-camembert'
 import type { DetailStock } from '../lib/use-detail-stock'
 import type { StatistiquesStock } from '../lib/use-statistiques-stock'
 
@@ -68,7 +72,8 @@ export function libelleTaux(taux: number): string {
 }
 
 const styles = StyleSheet.create({
-	page: { padding: 32, fontSize: 9, fontFamily: 'Helvetica', color: '#111' },
+	// 40 en bas : le pied est en absolu, une ligne de tableau le recouvrirait.
+	page: { padding: 32, paddingBottom: 40, fontSize: 9, fontFamily: 'Helvetica', color: '#111' },
 	entete: {
 		borderBottom: '2pt solid #111',
 		paddingBottom: 8,
@@ -84,6 +89,11 @@ const styles = StyleSheet.create({
 		marginBottom: 6,
 		paddingBottom: 3,
 		borderBottom: '1pt solid #ccc',
+	},
+	camemberts: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		marginBottom: 6,
 	},
 	grille: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 	carte: {
@@ -185,6 +195,22 @@ export function StockReportPDF({
 		? financial.retail_value_ttc - financial.retail_value
 		: financial.tax_amount
 
+	// Une catégorie garde SA couleur d'un camembert à l'autre : celle de son rang
+	// en valeur. Le tableau dessous sert de légende ; au-delà des douze premières,
+	// les catégories sont ensemble dans la part grise.
+	const camemberts = donneesCamembert(categories)
+	const couleurs = new Map(
+		camemberts.value.map((part, i) => [part.name, COULEURS_CAMEMBERT[i]]),
+	)
+	const couleurDe = (nom: string) => couleurs.get(nom) ?? COULEUR_RESTE
+	const parts = (liste: PartCamembert[]) =>
+		liste.filter((part) => couleurs.has(part.name)).map((part) => ({
+			nom: part.name,
+			couleur: couleurDe(part.name),
+			pourcentage: Number(part.percentage),
+		}))
+	const valeurTotale = categories.totals.totalValue
+
 	return (
 		<Document>
 			<Page size="A4" style={styles.page}>
@@ -269,22 +295,53 @@ export function StockReportPDF({
 						))}
 				</View>
 
-				{/* ── Le camembert, en tableau ────────────────────────────── */}
+				{/* ── Les camemberts, et leur légende en tableau ──────────── */}
 				{includeCharts && categories.rootCategories.length > 0 ? (
-					<View style={styles.section} wrap={false}>
-						<Text style={styles.titreSection}>
-							Répartition par catégorie racine
-						</Text>
+					<View style={styles.section}>
+						<View wrap={false}>
+							<Text style={styles.titreSection}>
+								Répartition par catégorie racine
+							</Text>
+							<View style={styles.camemberts}>
+								<Camembert
+									titre="Valeur du stock"
+									parts={parts(camemberts.value)}
+								/>
+								<Camembert
+									titre="Nombre de produits"
+									parts={parts(camemberts.products)}
+								/>
+								<Camembert
+									titre="Marge potentielle"
+									parts={parts(camemberts.margin)}
+								/>
+							</View>
+						</View>
 						<View style={styles.enteteTableau}>
-							<Text style={{ width: '44%' }}>Catégorie</Text>
-							<Text style={{ width: '14%', textAlign: 'right' }}>Produits</Text>
+							<Text style={{ width: '34%' }}>Catégorie</Text>
+							<Text style={{ width: '12%', textAlign: 'right' }}>Part</Text>
+							<Text style={{ width: '12%', textAlign: 'right' }}>Produits</Text>
 							<Text style={{ width: '21%', textAlign: 'right' }}>Achat HT</Text>
 							<Text style={{ width: '21%', textAlign: 'right' }}>Marge HT</Text>
 						</View>
 						{categories.rootCategories.map((part) => (
-							<View key={part.name} style={styles.ligneTableau}>
-								<Text style={{ width: '44%' }}>{part.name}</Text>
-								<Text style={{ width: '14%', textAlign: 'right' }}>
+							<View key={part.id} style={styles.ligneTableau} wrap={false}>
+								<View
+									style={{
+										width: '34%',
+										flexDirection: 'row',
+										alignItems: 'center',
+									}}
+								>
+									<Pastille couleur={couleurDe(part.name)} />
+									<Text>{part.name}</Text>
+								</View>
+								<Text style={{ width: '12%', textAlign: 'right' }}>
+									{formatPourcent(
+										valeurTotale ? (part.value / valeurTotale) * 100 : 0,
+									)}
+								</Text>
+								<Text style={{ width: '12%', textAlign: 'right' }}>
 									{formatNombre(part.products)}
 								</Text>
 								<Text style={{ width: '21%', textAlign: 'right' }}>

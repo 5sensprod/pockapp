@@ -8,6 +8,7 @@
 // compléter. La traduction en filtre PocketBase est dans
 // `features/customers/customer-filters.ts`, et nulle part ailleurs.
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { EmptyState } from '@/components/module-ui'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,6 +31,7 @@ import {
 	OPTIONS_TYPE,
 } from '../../features/customers/customer-filters'
 import { useConnectModule } from '../../useConnectModule'
+import { tableauxClients } from '../../utils/tableaux-connect'
 
 function FiltreSelect<T extends string>({
 	value,
@@ -70,6 +72,27 @@ export function CustomersPage() {
 		<ConnectModuleShell
 			pageTitle='Clients'
 			hideBadge
+			headerRight={
+				<BoutonExport
+					size='sm'
+					disabled={connect.isLoading || connect.hasNoCustomers}
+					construire={async () => ({
+						fichier: 'clients',
+						titre: 'Clients',
+						filtres: [
+							connect.searchTerm && `Recherche : ${connect.searchTerm}`,
+							...[
+								OPTIONS_TYPE.find((o) => o.value === connect.filtres.type),
+								OPTIONS_PROFIL.find((o) => o.value === connect.filtres.profil),
+								OPTIONS_COORDONNEES.find(
+									(o) => o.value === connect.filtres.coordonnees,
+								),
+							].map((o) => o && !o.value.startsWith('tou') && o.label),
+						],
+						tableaux: tableauxClients(await connect.chargerTous()),
+					})}
+				/>
+			}
 			// Barre de recherche dans la zone centre du subheader
 			headerCenter={
 				<div className='flex w-full max-w-xl items-center gap-2'>

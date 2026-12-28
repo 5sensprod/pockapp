@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 // import { navigationActions } from '@/lib/stores/navigationStore'
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { DocumentSearchInput } from '@/components/DocumentSearchInput'
 import { PeriodFilterCard } from '@/components/PeriodFilterCard'
 import { Badge } from '@/components/ui/badge'
@@ -41,14 +42,17 @@ import {
 	usePeriodFilter,
 } from '@/lib/hooks/usePeriodFilter'
 import {
+	fetchAllInvoices,
 	useCancelInvoice,
 	useDeleteDraftInvoice,
 	useInvoiceStats,
 	useInvoices,
 	useRefundDeposit,
 } from '@/lib/queries/invoices'
+import { usePaymentMethods } from '@/lib/queries/payment-methods'
 import type { InvoiceResponse, InvoiceStatus } from '@/lib/types/invoice.types'
 import { isOverdue } from '@/lib/types/invoice.types'
+import { usePocketBase } from '@/lib/use-pocketbase'
 import { RefundInvoiceDialog } from '@/modules/common/RefundInvoiceDialog'
 import { RefundTicketDialog } from '@/modules/common/RefundTicketDialog'
 import {
@@ -68,7 +72,12 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { InvoicesTable } from '../../features/invoices/InvoicesTable'
-import { formatCurrency, formatDate } from '../../utils/formatters'
+import {
+	formatCurrency,
+	formatDate,
+	resolvePaymentMethodLabel,
+} from '../../utils/formatters'
+import { tableauxFactures } from '../../utils/tableaux-connect'
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -77,6 +86,18 @@ type StatusFilter = InvoiceStatus | 'all' | 'unpaid' | 'overdue'
 
 const PER_PAGE = 30
 
+/** Les filtres posés, tels que l'en-tête du PDF les nomme. « all » n'y est pas. */
+const LIBELLES_FILTRES: Record<string, string | undefined> = {
+	draft: 'Statut : brouillon',
+	validated: 'Statut : validée',
+	sent: 'Statut : envoyée',
+	cancelled: 'Statut : annulée',
+	unpaid: 'Impayées',
+	overdue: 'En retard',
+	invoice: 'Factures uniquement',
+	credit_note: 'Avoirs uniquement',
+}
+
 // ============================================================================
 // COMPONENT
 // ============================================================================
@@ -84,6 +105,8 @@ const PER_PAGE = 30
 export function InvoicesPage() {
 	const navigate = useNavigate()
 	const { activeCompanyId } = useActiveCompany()
+	const pb = usePocketBase()
+	const { paymentMethods = [] } = usePaymentMethods(activeCompanyId)
 
 	// États filtres
 	const [searchTerm, setSearchTerm] = useState('')
@@ -172,12 +195,8 @@ export function InvoicesPage() {
 	const { period, setPeriod, setDateFrom, setDateTo, dateRange } =
 		usePeriodFilter('trente-jours', PERIOD_PREFERENCE_KEYS.invoices)
 
-	// Query principale avec pagination serveur
-	const {
-		data: invoicesData,
-		isLoading,
-		refetch: refetchInvoices,
-	} = useInvoices({
+	// Les filtres de l'écran, partagés par la liste et par l'export.
+	const filtresListe = {
 		companyId: activeCompanyId ?? undefined,
 		status:
 			statusFilter !== 'all' &&
@@ -192,9 +211,38 @@ export function InvoicesPage() {
 			: 'is_pos_ticket != true',
 		dateFrom: dateRange.from,
 		dateTo: dateRange.to,
-		page,
-		perPage: PER_PAGE,
-	})
+	}
+
+	// Query principale avec pagination serveur
+	const {
+		data: invoicesData,
+		isLoading,
+		refetch: refetchInvoices,
+	} = useInvoices({ ...filtresListe, page, perPage: PER_PAGE })
+
+	const construireExport = async () => {
+		const toutes = await fetchAllInvoices(pb, filtresListe)
+		return {
+			fichier: 'factures',
+			titre: 'Factures et avoirs',
+			periode: { du: dateRange.from, au: dateRange.to },
+			filtres: [
+				debouncedSearch && `Recherche : ${debouncedSearch}`,
+				LIBELLES_FILTRES[statusFilter],
+				LIBELLES_FILTRES[typeFilter],
+			],
+			tableaux: tableauxFactures(
+				// « En retard » n'est pas un filtre serveur : même règle que la liste.
+				statusFilter === 'overdue' ? toutes.filter(isOverdue) : toutes,
+				(facture) =>
+					resolvePaymentMethodLabel(
+						facture.payment_method,
+						(facture as { payment_method_label?: string }).payment_method_label,
+						paymentMethods,
+					).replace(/^-$/, ''),
+			),
+		}
+	}
 
 	// Filtres côté client (overdue, TIK/FAC) — appliqués sur la page courante uniquement
 	let invoices = (invoicesData?.items ?? []) as InvoiceResponse[]
@@ -370,7 +418,11 @@ export function InvoicesPage() {
 						Gérez vos factures, avoirs et la conformité ISCA.
 					</p>
 				</div>
-				<div className='flex items-center gap-2'>
+				<div className='flex flex-wrap items-center justify-end gap-2'>
+					<BoutonExport
+						construire={construireExport}
+						disabled={isLoading || !invoicesData?.totalItems}
+					/>
 					<Button
 						variant='outline'
 						onClick={() => {

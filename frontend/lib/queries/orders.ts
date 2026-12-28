@@ -126,42 +126,49 @@ export const orderKeys = {
 // HOOKS DE LECTURE
 // ============================================================================
 
+function filtreOrders(options: OrdersListOptions) {
+	const { companyId, customerId, status, filter, dateFrom, dateTo } = options
+	const filters: string[] = []
+
+	if (companyId) filters.push(`owner_company = "${companyId}"`)
+	if (customerId) filters.push(`customer = "${customerId}"`)
+	if (status) filters.push(`status = "${status}"`)
+	// La liste affiche déjà `created` comme sa date. C'est la seule borne
+	// totale, y compris pour les brouillons non encore confirmés.
+	if (dateFrom) filters.push(`created >= "${dateFrom}"`)
+	if (dateTo) filters.push(`created <= "${dateTo} 23:59:59"`)
+	if (filter) filters.push(`(${filter})`)
+
+	return filters.length ? filters.join(' && ') : undefined
+}
+
+/** TOUS les bons de commande du filtre, pour l'export — le même filtre que la
+ *  liste, écrit une seule fois. */
+export async function fetchAllOrders(
+	pb: ReturnType<typeof usePocketBase>,
+	options: OrdersListOptions,
+): Promise<OrderResponse[]> {
+	return (await pb.collection('orders').getFullList({
+		batch: 500,
+		sort: `${options.sort || '-created'},id`,
+		filter: filtreOrders(options),
+		expand: 'customer,issued_by',
+	})) as unknown as OrderResponse[]
+}
+
 /**
  * 📋 Liste des bons de commande avec filtres
  */
 export function useOrders(options: OrdersListOptions = {}) {
 	const pb = usePocketBase()
-	const {
-		companyId,
-		customerId,
-		status,
-		filter,
-		sort,
-		page = 1,
-		perPage = 50,
-		dateFrom,
-		dateTo,
-	} = options
+	const { companyId, sort, page = 1, perPage = 50 } = options
 
 	return useQuery({
 		queryKey: orderKeys.list(options),
 		queryFn: async () => {
-			const filters: string[] = []
-
-			if (companyId) filters.push(`owner_company = "${companyId}"`)
-			if (customerId) filters.push(`customer = "${customerId}"`)
-			if (status) filters.push(`status = "${status}"`)
-			// La liste affiche déjà `created` comme sa date. C'est la seule borne
-			// totale, y compris pour les brouillons non encore confirmés.
-			if (dateFrom) filters.push(`created >= "${dateFrom}"`)
-			if (dateTo) filters.push(`created <= "${dateTo} 23:59:59"`)
-			if (filter) filters.push(`(${filter})`)
-
-			const finalFilter = filters.length ? filters.join(' && ') : undefined
-
 			const result = await pb.collection('orders').getList(page, perPage, {
 				sort: sort || '-created',
-				filter: finalFilter,
+				filter: filtreOrders(options),
 				expand: 'customer,issued_by',
 			})
 

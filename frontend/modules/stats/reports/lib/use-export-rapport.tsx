@@ -1,26 +1,33 @@
-// frontend/modules/stats/reports/lib/use-export-pdf.tsx
+// frontend/modules/stats/reports/lib/use-export-rapport.tsx
 // ═══════════════════════════════════════════════════════════════════════════
-// L'EXPORT PDF DU RAPPORT DE STOCK
+// L'EXPORT DU RAPPORT DE STOCK — PDF OU CSV
 // ═══════════════════════════════════════════════════════════════════════════
 // Remplace `hooks/useAdvancedPDFExport.js` d'AppPos, qui postait les options à
 // `/api/products/stock/statistics/export-pdf` et téléchargeait le blob rendu
-// par le serveur. Le document est maintenant fabriqué sur le poste, par
-// `@react-pdf/renderer` — l'outil du rapport Z et des factures.
+// par le serveur. Le document est maintenant fabriqué sur le poste : le PDF par
+// `@react-pdf/renderer` — l'outil du rapport Z et des factures —, le CSV
+// par `lib/export/csv.ts` (28 décembre 2026).
 //
 // Ce que le hook fait, et rien de plus : demander au Go les nombres, les passer
-// au composant PDF, poser le fichier. Il n'additionne rien.
+// au document choisi, poser le fichier. Il n'additionne rien, et les deux
+// formats partent des MÊMES réponses.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { construireCsv } from '@/lib/export/csv'
+import { blobCsv, nomDuFichier, telecharger } from '@/lib/export/telecharger'
+import { formatLocalDateInputValue } from '@/lib/hooks/usePeriodFilter'
 import { pdf } from '@react-pdf/renderer'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 
 import { StockReportPDF } from '../pdf/StockReportPDF'
 import type { InfosEntreprise } from '../pdf/StockReportPDF'
+import { tableauxRapportStock } from './tableaux-stock'
 import { useDetailStock } from './use-detail-stock'
 import type { StatistiquesStock } from './use-statistiques-stock'
 
-export interface OptionsExportPDF {
+export interface OptionsExport {
+	format?: 'csv' | 'pdf'
 	reportType?: 'summary' | 'detailed'
 	includeCompanyInfo?: boolean
 	includeCharts?: boolean
@@ -33,20 +40,22 @@ export interface OptionsExportPDF {
 	companyInfo?: InfosEntreprise
 }
 
-export function useExportPDF(
+export function useExportRapport(
 	stats: StatistiquesStock | undefined,
 	companyId?: string,
 ) {
 	const [isExporting, setIsExporting] = useState(false)
 	const chargerDetail = useDetailStock()
 
-	const exportStockStatisticsToPDF = useCallback(
-		async (options: OptionsExportPDF = {}) => {
+	const exporterRapport = useCallback(
+		async (options: OptionsExport = {}) => {
 			if (!stats) {
-				toast.error("Les statistiques ne sont pas chargées, rien à exporter")
+				toast.error('Les statistiques ne sont pas chargées, rien à exporter')
 				return
 			}
 
+			const libelle = options.format === 'csv' ? 'CSV' : 'PDF'
+			const base = `rapport-stock-${options.reportType === 'detailed' ? 'detaille' : 'synthese'}`
 			setIsExporting(true)
 			try {
 				// Le détail n'est demandé QUE pour un rapport détaillé : c'est la
@@ -65,21 +74,33 @@ export function useExportPDF(
 							})
 						: null
 
-				const blob = await pdf(
-					<StockReportPDF
-						stats={stats}
-						detail={detail}
-						entreprise={options.companyInfo}
-						includeCompanyInfo={options.includeCompanyInfo}
-						includeCharts={options.includeCharts}
-					/>,
-				).toBlob()
-
-				telecharger(blob, nomDuFichier(options.reportType))
-				toast.success('Rapport PDF enregistré')
+				if (options.format === 'csv') {
+					const tableaux = tableauxRapportStock(
+						stats,
+						detail,
+						options.includeCompanyInfo ? options.companyInfo : undefined,
+						formatLocalDateInputValue(new Date()),
+					)
+					telecharger(
+						blobCsv(construireCsv(tableaux)),
+						`${nomDuFichier(base)}.csv`,
+					)
+				} else {
+					const blob = await pdf(
+						<StockReportPDF
+							stats={stats}
+							detail={detail}
+							entreprise={options.companyInfo}
+							includeCompanyInfo={options.includeCompanyInfo}
+							includeCharts={options.includeCharts}
+						/>,
+					).toBlob()
+					telecharger(blob, `${nomDuFichier(base)}.pdf`)
+				}
+				toast.success(`Rapport de stock enregistré (${libelle})`)
 			} catch (erreur) {
-				console.error('Export PDF du rapport de stock :', erreur)
-				toast.error("Le rapport PDF n'a pas pu être produit")
+				console.error('Export du rapport de stock :', erreur)
+				toast.error(`Le ${libelle} n'a pas pu être produit`)
 				throw erreur
 			} finally {
 				setIsExporting(false)
@@ -88,21 +109,5 @@ export function useExportPDF(
 		[stats, chargerDetail, companyId],
 	)
 
-	return { isExporting, exportStockStatisticsToPDF }
-}
-
-function nomDuFichier(type?: string): string {
-	const jour = new Date().toISOString().slice(0, 10)
-	return `rapport-stock-${type === 'detailed' ? 'detaille' : 'synthese'}-${jour}.pdf`
-}
-
-function telecharger(blob: Blob, nom: string) {
-	const url = URL.createObjectURL(blob)
-	const lien = document.createElement('a')
-	lien.href = url
-	lien.download = nom
-	document.body.appendChild(lien)
-	lien.click()
-	document.body.removeChild(lien)
-	URL.revokeObjectURL(url)
+	return { isExporting, exporterRapport }
 }

@@ -12,6 +12,7 @@
 // Cet écran ne calcule RIEN au-delà de la mise en forme : totaux, jours vides,
 // noms des produits et rayons, parts des appareils viennent du serveur.
 
+import { BoutonExport } from '@/components/BoutonExport'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -51,7 +52,13 @@ import {
 	YAxis,
 } from 'recharts'
 
-import { ErreurStatsWeb, type StatsPage, useStatsWeb } from './useStatsWeb'
+import { tableauxStatsWeb } from './tableaux-stats'
+import {
+	ErreurStatsWeb,
+	type StatsPage,
+	type StatsWebReponse,
+	useStatsWeb,
+} from './useStatsWeb'
 
 type Choix = '7' | '30' | '90' | 'libre'
 
@@ -101,6 +108,8 @@ const APPAREILS: Record<string, { label: string; icone: typeof Monitor }> = {
 	tablette: { label: 'Tablette', icone: Tablet },
 	ordinateur: { label: 'Ordinateur', icone: Monitor },
 }
+
+const libelleAppareil = (device: string) => APPAREILS[device]?.label ?? device
 
 const MESSAGES: Record<string, string> = {
 	cle_absente:
@@ -164,6 +173,32 @@ export function StatsWebPage() {
 							})}
 						</span>
 					)}
+					<BoutonExport
+						size='sm'
+						disabled={!data || isFetching}
+						construire={() => ({
+							fichier: 'visites-du-site',
+							titre: 'Visites du site',
+							periode: {
+								du: data?.from,
+								au: data?.to,
+							},
+							tableaux: data
+								? tableauxStatsWeb(data, site, LIBELLE_SORTE, libelleAppareil)
+								: [],
+							documentPdf: async (entreprise) => {
+								const { VisitesSitePDF } = await import('./pdf/VisitesSitePDF')
+								return (
+									<VisitesSitePDF
+										data={data as StatsWebReponse}
+										libelleSorte={LIBELLE_SORTE}
+										libelleAppareil={libelleAppareil}
+										entreprise={entreprise}
+									/>
+								)
+							},
+						})}
+					/>
 					<Button
 						size='sm'
 						variant='outline'
