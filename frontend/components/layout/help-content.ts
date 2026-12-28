@@ -408,4 +408,57 @@ export const RUBRIQUES_AIDE: RubriqueAide[] = [
 			'Un avoir ne rend à la carte que ce qu’elle a payé sur ce ticket.',
 		],
 	},
+	{
+		id: 'exporter-listes',
+		date: '2026-12-28',
+		theme: 'documents',
+		titre: 'Exporter une liste en PDF ou en CSV',
+		resume:
+			'Un bouton « Exporter » enregistre la liste affichée : en PDF pour l’imprimer, en CSV pour l’ouvrir dans un tableur.',
+		ouCliquer: [
+			'Ouvrir la liste : produits, fournisseurs, clients, factures, devis, bons de commande, tickets, journal des ventes ou journal des espèces.',
+			'Régler les filtres, la recherche et la période : l’export les suit.',
+			'Cliquer « Exporter », puis « PDF, à imprimer » ou « CSV, pour un tableur ».',
+		],
+		details: [
+			'Toutes les lignes des filtres sont exportées, pas seulement la page affichée.',
+			'Le PDF montre les colonnes principales ; le CSV les contient toutes.',
+			'Les factures n’ont pas de total en bas : acomptes, soldes et avoirs compteraient deux fois le même argent. Le chiffre d’affaires se lit dans le journal des ventes.',
+			'En ouvrant un CSV d’un double-clic, Excel peut retirer les zéros au début des codes-barres et des téléphones.',
+			'Les coordonnées bancaires des fournisseurs ne sont jamais exportées.',
+		],
+	},
+	{
+		id: 'exporter-rapport-stock',
+		date: '2026-12-28',
+		theme: 'rapports',
+		titre: 'Rapport de stock : PDF avec graphiques, ou CSV',
+		resume:
+			'Le PDF du rapport de stock contient maintenant les camemberts par catégorie : valeur, nombre de produits et marge.',
+		ouCliquer: [
+			'PocketStats > Rapports de stock.',
+			'Cliquer « Exporter », choisir PDF ou CSV, puis les options du rapport.',
+			'Pour un PDF sans camemberts, décocher « Inclure les graphiques ».',
+		],
+		details: [
+			'La TVA du rapport est une estimation, celle du stock s’il était vendu : ce n’est pas une TVA à déclarer.',
+		],
+	},
+	{
+		id: 'visites-site',
+		date: '2026-12-16',
+		theme: 'rapports',
+		titre: 'Visites du site',
+		resume:
+			'Une page montre la fréquentation du site : pages vues et entrées par jour, provenances, appareils et pages les plus vues.',
+		ouCliquer: [
+			'PocketStats > Web > Visites du site.',
+			'Choisir la période : 7, 30 ou 90 jours, ou des dates libres.',
+			'« Exporter » : le PDF reprend la courbe et les barres, le CSV les chiffres.',
+		],
+		details: [
+			'Une entrée est une page vue arrivée de l’extérieur du site.',
+			'Le site ne pose pas de cookie : le nombre de visiteurs uniques n’est pas connu.',
+		],
+	},
 ]
